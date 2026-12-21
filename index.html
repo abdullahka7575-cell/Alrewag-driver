@@ -175,6 +175,8 @@
     let pollTimer = null;
     let updatingOrderId = null;
     let mutedTemporarily = false;
+    let syncInFlight = false;
+    let lastAvailabilityCheck = 0;
 
     function saveAcceptedIds() {
       try { localStorage.setItem(ACCEPTED_KEY, JSON.stringify([...acceptedIds])); } catch (e) {}
@@ -244,6 +246,7 @@
     function logoutDriver() {
       stopAlertLoop();
       clearInterval(pollTimer);
+      pollTimer = null;
       session = null;
       localStorage.removeItem(SESSION_KEY);
       document.getElementById('portalScreen').style.display = 'none';
@@ -268,6 +271,7 @@
           session.available = driverAvailable;
           localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         }
+        lastAvailabilityCheck = Date.now();
         updateAvailBtn();
       } catch (e) {}
     }
@@ -289,9 +293,23 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(Date.now())
         });
+        lastAvailabilityCheck = Date.now();
         showToast(driverAvailable ? 'تم تعيين حالتك: متوفر' : 'تم تعيين حالتك: غير متوفر');
       } catch (e) {
         showToast('تعذر تحديث حالتك في السحابة.');
+      }
+    }
+
+    async function pollPortalSafe() {
+      if (syncInFlight || !session) return;
+      syncInFlight = true;
+      try {
+        await syncOrders(false);
+        if (Date.now() - lastAvailabilityCheck > 60000) {
+          await loadDriverAvailability();
+        }
+      } finally {
+        syncInFlight = false;
       }
     }
 
@@ -304,7 +322,7 @@
       updateSoundBtn();
       syncOrders(false);
       clearInterval(pollTimer);
-      pollTimer = setInterval(() => { syncOrders(false); loadDriverAvailability(); }, 4000);
+      pollTimer = setInterval(pollPortalSafe, 10000);
     }
 
     function toggleSound() {
