@@ -143,7 +143,7 @@
         <div class="stat"><small>طلباتك النشطة</small><strong id="statActive">0</strong></div>
         <div class="stat"><small>مُسلّم اليوم</small><strong id="statDoneToday">0</strong></div>
         <div class="stat"><small>إجمالي اليوم</small><strong id="statTotalToday">0 ر.س</strong></div>
-        <div class="stat"><small>كاش / محاسَب (اليوم)</small><strong id="statPaymentSplit">0 / 0</strong></div>
+        <div class="stat"><small>كاش معك (اليوم)</small><strong id="statPaymentSplit">0 ر.س</strong></div>
       </section>
 
       <div class="tabs">
@@ -164,17 +164,19 @@
     const ACCEPTED_KEY = 'ALREWAQ_DRIVER_ACCEPTED_IDS_V1';
     const ACTIVE_STATUSES = ['NEW', 'PREPARING', 'READY', 'OUT'];
 
-    let session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    function readJson(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; } }
+    let session = readJson(SESSION_KEY, null);
     let orders = [];
     let currentTab = 'active';
     let soundEnabled = localStorage.getItem(SOUND_KEY) !== 'false';
     let driverAvailable = session ? (session.available !== false) : true;
-    let acceptedIds = new Set(JSON.parse(localStorage.getItem(ACCEPTED_KEY) || '[]'));
+    let acceptedIds = new Set(readJson(ACCEPTED_KEY, []));
     let audioCtx = null;
     let ringTimer = null;
     let pollTimer = null;
     let updatingOrderId = null;
-    let mutedTemporarily = false;
+    let mutedIds = new Set();   // الكتم المؤقت لطلبات محددة، وأي طلب بعدها يرن
+    let writeSeq = 0, writing = 0;
     let syncInFlight = false;
     let lastAvailabilityCheck = 0;
 
@@ -189,7 +191,7 @@
       window._t = setTimeout(() => { el.style.display = 'none'; }, 3000);
     }
     function escapeHtml(s) {
-      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
     function norm(s) { return String(s || '').trim().toLowerCase(); }
     function orderLabelId(o) { return (o && (o.displayId || o.id)) || ''; }
@@ -204,6 +206,25 @@
     }
     document.addEventListener('pointerdown', unlockAudioOnGesture, { passive: true });
     document.addEventListener('keydown', unlockAudioOnGesture, { passive: true });
+
+    async function db(path, method, body) {
+      const opts = { method: method || 'GET', cache: 'no-store' };
+      if (body !== undefined) { opts.headers = { 'Content-Type': 'application/json' }; opts.body = JSON.stringify(body); }
+      const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`, opts);
+      if (!res.ok) { const e = new Error('HTTP ' + res.status); e.denied = res.status === 401 || res.status === 403; throw e; }
+      return res.json();
+    }
+    // نسخة الطلبات التي بدأ جلبها قبل كتابة جديدة تُهمل حتى لا ترجع الحالة القديمة
+    async function withWrite(fn) { writing++; writeSeq++; try { return await fn(); } finally { writing--; writeSeq++; } }
+    function normStatus(st) {
+      const s = String(st || '').trim().toUpperCase();
+      if (['DONE', 'DELIVERED', 'COMPLETED', 'COMPLETE'].includes(s)) return 'DONE';
+      if (['REJECTED', 'REJECT', 'CANCELLED', 'CANCELED'].includes(s)) return 'REJECTED';
+      if (['OUT', 'OUT_FOR_DELIVERY', 'ON_THE_WAY'].includes(s)) return 'OUT';
+      if (['READY', 'READY_FOR_PICKUP'].includes(s)) return 'READY';
+      if (['PREPARING', 'ACCEPTED', 'COOKING'].includes(s)) return 'PREPARING';
+      return 'NEW';
+    }
 
     async function loginDriver() {
       unlockAudioOnGesture();
@@ -240,12 +261,16 @@
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         startPortal();
       } catch (e) {
-        errEl.textContent = 'تعذر التحقق من قاعدة البيانات. تأكد من صلاحيات /drivers.';
+        errEl.textContent = 'تعذر التحقق من قاعدة البيانات. تأكد من الإنترنت، وإن استمرت المشكلة فتواصل مع الإدارة.';
       }
     }
 
-    function logoutDriver() {
-      stopAlertLoop();
+    function logoutDriver(reason) {
+      stopRingTimerOnly(); mutedIds.clear(); orders = [];
+      document.getElementById('newOrderBanner').style.display = 'none';
+      document.getElementById('ordersList').innerHTML = ''; document.getElementById('ordersList')._html = '';
+      document.getElementById('driverCodeInput').value = '';
+      document.getElementById('loginErr').textContent = typeof reason === 'string' ? reason : '';
       clearInterval(pollTimer);
       pollTimer = null;
       session = null;
@@ -264,43 +289,36 @@
     async function loadDriverAvailability() {
       if (!session || !session.id) return;
       try {
-        const res = await fetch(`${FIREBASE_DB_URL}/drivers/${encodeURIComponent(session.id)}.json`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const d = await res.json();
-        if (d) {
-          driverAvailable = d.available !== false && d.active !== false;
-          session.available = driverAvailable;
-          localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-        }
+        const d = await db(`drivers/${encodeURIComponent(session.id)}`);
+        if (!session) return;
         lastAvailabilityCheck = Date.now();
+        // الإدارة أقفلت الحساب أو حذفته أو غيّرت الرمز: خروج، إلا إذا كان معه طلب لم يُسلّم
+        const revoked = !d ? 'تم حذف حسابك من الإدارة.' : d.active === false ? 'حسابك مقفل من الإدارة.' : String(d.code || '').trim() !== session.code ? 'تغيّر رمز الدخول، أدخل الرمز الجديد.' : '';
+        if (revoked && !orders.some(o => ACTIVE_STATUSES.includes(o.status))) { logoutDriver(revoked); return; }
+        driverAvailable = Boolean(d && d.available !== false && d.active !== false);
+        session.available = driverAvailable;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         updateAvailBtn();
       } catch (e) {}
     }
 
     async function toggleAvailability() {
       if (!session || !session.id) return;
-      driverAvailable = !driverAvailable;
-      session.available = driverAvailable;
-      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      updateAvailBtn();
+      const btn = document.getElementById('availToggleBtn'), next = !driverAvailable;
+      if (btn.disabled) return;
+      btn.disabled = true;
       try {
-        await fetch(`${FIREBASE_DB_URL}/drivers/${encodeURIComponent(session.id)}.json`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ available: driverAvailable, active: driverAvailable })
-        });
-        await fetch(`${FIREBASE_DB_URL}/meta/rev.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(Date.now())
-        });
+        // «متوفر» قرار المندوب، أما active (إقفال الحساب) فقرار الإدارة ولا نغيّره من هنا
+        await db(`drivers/${encodeURIComponent(session.id)}`, 'PATCH', { available: next });
+        driverAvailable = session.available = next;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         lastAvailabilityCheck = Date.now();
-        showToast(driverAvailable ? 'تم تعيين حالتك: متوفر' : 'تم تعيين حالتك: غير متوفر');
+        showToast(next ? 'تم تعيين حالتك: متوفر' : 'تم تعيين حالتك: غير متوفر');
+        db('meta/rev', 'PUT', Date.now()).catch(() => {});
       } catch (e) {
         showToast('تعذر تحديث حالتك في السحابة.');
-      }
+      } finally { btn.disabled = false; updateAvailBtn(); }
     }
-
     async function pollPortalSafe() {
       if (syncInFlight || !session) return;
       syncInFlight = true;
@@ -319,9 +337,8 @@
       document.getElementById('portalScreen').style.display = 'block';
       document.getElementById('activeDriverName').textContent = session.name;
       updateAvailBtn();
-      loadDriverAvailability();
       updateSoundBtn();
-      syncOrders(false);
+      syncOrders(false).then(loadDriverAvailability);
       clearInterval(pollTimer);
       pollTimer = setInterval(pollPortalSafe, 10000);
     }
@@ -329,7 +346,7 @@
     function toggleSound() {
       unlockAudioOnGesture();
       soundEnabled = !soundEnabled;
-      mutedTemporarily = false;
+      mutedIds.clear();
       localStorage.setItem(SOUND_KEY, String(soundEnabled));
       updateSoundBtn();
       if (soundEnabled) syncRingState(); else stopRingTimerOnly();
@@ -340,13 +357,16 @@
       btn.className = soundEnabled ? 'btn-gold' : 'btn-secondary';
     }
 
-    function playCallRingOnce() {
-      if (!soundEnabled || mutedTemporarily) return;
+    function playCallRingOnce(force) {
+      if (!soundEnabled && !force) return;
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return;
         if (!audioCtx) audioCtx = new Ctx();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+          if (!force) { showToast('🔔 طلب جديد — اضغط أي مكان لتشغيل الصوت'); return; }
+        }
         const now = audioCtx.currentTime;
 
         const bursts = [0, 0.35, 1.05, 1.40];
@@ -390,20 +410,17 @@
       }, 2600);
     }
 
-    function playLoudAlert(singleOnly = false) {
+    function playLoudAlert() {
       unlockAudioOnGesture();
-      mutedTemporarily = false;
-      playCallRingOnce();
+      playCallRingOnce(true);
       try { if (navigator.vibrate) navigator.vibrate([400, 150, 400]); } catch (e) {}
-      if (!singleOnly) startContinuousRing();
     }
 
     function stopAlertLoop() {
-      mutedTemporarily = true;
+      orders.filter(needsDriverAcceptance).forEach(o => mutedIds.add(String(o.id)));
       stopRingTimerOnly();
       document.getElementById('newOrderBanner').style.display = 'none';
     }
-
     function needsDriverAcceptance(o) {
       if (!o || !ACTIVE_STATUSES.includes(o.status)) return false;
       if (o.driverAccepted === true) return false;
@@ -411,10 +428,9 @@
     }
 
     function syncRingState() {
-      const pendingAccept = orders.filter(needsDriverAcceptance);
+      const pendingAccept = orders.filter(needsDriverAcceptance).filter(o => !mutedIds.has(String(o.id)));
       const banner = document.getElementById('newOrderBanner');
       if (!pendingAccept.length) {
-        mutedTemporarily = false;
         stopRingTimerOnly();
         banner.style.display = 'none';
         return;
@@ -422,44 +438,55 @@
       const first = pendingAccept[0];
       const firstLabel = orderLabelId(first);
       document.getElementById('newOrderBannerText').textContent =
-        `طلب #${firstLabel} (${pendingAccept.length > 1 ? pendingAccept.length + ' طلبات بانتظار القبول • ' : ''}الحي: ${first.district || 'غير محدد'} — الإجمالي: ${Number(first.total || 0)} ر.س — ${extractPayment(first)})`;
+        `طلب #${firstLabel} (${pendingAccept.length > 1 ? pendingAccept.length + ' طلبات بانتظار القبول • ' : ''}${placeText(first)} — الإجمالي: ${Number(first.total || 0)} ر.س — ${extractPayment(first)})`;
       banner.style.display = 'flex';
-      if (soundEnabled && !mutedTemporarily) startContinuousRing();
+      if (soundEnabled) startContinuousRing(); else stopRingTimerOnly();
+    }
+
+    // يتأكد من الطلب في السحابة قبل أي تعديل: موجود، ومسند لهذا المندوب، ولم يُغلق
+    async function checkLiveOrder(idStr) {
+      const live = await db(`orders/${encodeURIComponent(idStr)}`);
+      const o = live && { ...live, id: live.id || idStr, status: normStatus(live.status) };
+      const why = !o ? 'لم يعد موجوداً' : !isAssignedToMe(o) ? 'أُسند لمندوب آخر' : o.status === 'REJECTED' ? 'مرفوض' : o.status === 'DONE' ? 'مُسلّم مسبقاً' : '';
+      if (!why) return o;
+      orders = (o && isAssignedToMe(o)) ? orders.map(x => String(x.id) === idStr ? o : x) : orders.filter(x => String(x.id) !== idStr);
+      showToast(`الطلب ${why}`);
+      return null;
     }
 
     async function acceptAssignedOrder(orderId) {
-      const idStr = String(orderId);
-      const found = orders.find(o => String(o.id) === idStr);
-      const label = found ? orderLabelId(found) : idStr;
-      acceptedIds.add(idStr);
-      saveAcceptedIds();
-      mutedTemporarily = false;
-      syncRingState();
-      render();
+      if (updatingOrderId) return;
+      const idStr = String(orderId), found = orders.find(o => String(o.id) === idStr), label = found ? orderLabelId(found) : idStr;
+      updatingOrderId = idStr; render();
       try {
-        await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(idStr)}/driverAccepted.json`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(true)
+        await withWrite(async () => {
+          if (!await checkLiveOrder(idStr)) return;
+          try {
+            await db(`orders/${encodeURIComponent(idStr)}/driverAccepted`, 'PUT', true);
+            db(`orders/${encodeURIComponent(idStr)}/driverAcceptedAt`, 'PUT', Date.now()).catch(() => {});
+          } catch (e) {
+            if (!e.denied) throw e; // رفض الصلاحيات لن يزول بإعادة المحاولة، فنوقف الرنين محلياً
+            acceptedIds.add(idStr); saveAcceptedIds();
+            showToast(`تم إيقاف الرنين للطلب #${label}، لكن القبول لم يُحفظ عند الإدارة`);
+            return;
+          }
+          orders = orders.map(o => String(o.id) === idStr ? { ...o, driverAccepted: true } : o);
+          showToast(`تم قبول الطلب #${label} وإيقاف الرنين`);
         });
-        await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(idStr)}/driverAcceptedAt.json`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now())
-        });
-        orders = orders.map(o => String(o.id) === idStr ? { ...o, driverAccepted: true } : o);
-        showToast(`تم قبول الطلب #${label} وإيقاف الرنين`);
       } catch (e) {
-        showToast(`تم قبول الطلب #${label} محلياً`);
-      }
+        showToast(`تعذر قبول الطلب #${label}، تأكد من الاتصال وأعد المحاولة`);
+      } finally { updatingOrderId = null; syncRingState(); render(); }
     }
-
     function isAssignedToMe(o) {
       if (!session || !o) return false;
-      if (o.assignedDriverId && String(o.assignedDriverId) === session.id) return true;
+      if (o.assignedDriverId) return String(o.assignedDriverId) === session.id; // الاسم قد يتكرر بين المناديب
       if (o.assignedDriverCode && String(o.assignedDriverCode).trim() === session.code) return true;
       if (o.assignedDriverName && norm(o.assignedDriverName) === norm(session.name)) return true;
       return false;
     }
 
     function extractPhone(o) {
-      if (o.phone) return String(o.phone).replace(/[^\d+]/g, '');
+      if (o.phone) return String(o.phone).replace(/[^\d+]/g, '').replace(/^\+?0?(?:966)+0?(5\d{8})$/, '0$1'); // طلبات قديمة حُفظ رقمها بصيغة 0966…
       const m = String(o.customer || '').match(/(05\d{8}|\+9665\d{8}|9665\d{8})/);
       return m ? m[1] : '';
     }
@@ -472,49 +499,29 @@
       return coord ? `https://maps.google.com/?q=${coord[1]},${coord[2]}` : '';
     }
 
+    // لا يُعتبر الطلب مدفوعاً إلا بتأكيد من بوابة الدفع
     function paymentInfo(o) {
-      const p = o && o.payment;
-      const txt = String(o && o.customer || '');
-      if (p && typeof p === 'object') {
-        if (p.provider === 'tuwaiqpay') {
-          if (p.status === 'CAPTURED') return { label: 'محاسَب (طويق باي)', isCash: false };
-          if (p.status === 'REFUNDED') return { label: 'مسترجع (طويق باي)', isCash: false };
-          return { label: 'محاسَب (محجوز طويق باي)', isCash: false };
-        }
-        if (/apple/i.test(String(p.method || ''))) return { label: 'مدفوع أبل باي', isCash: false };
-        if (String(p.method || '').includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
-        if (p.method) return { label: String(p.method), isCash: false };
-      }
-      if (typeof p === 'string' && p.trim()) {
-        if (/apple/i.test(p)) return { label: 'مدفوع أبل باي', isCash: false };
-        if (p.includes('طويق')) return { label: 'محاسَب (طويق باي)', isCash: false };
-        if (p.includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
-        return { label: p.trim(), isCash: false };
-      }
+      const p = o && o.payment, txt = String(o && o.customer || '');
+      const isObj = p && typeof p === 'object';
+      const due = `حصّل ${Number(o && o.total || 0)} ر.س`;
+      if (isObj && p.status === 'CAPTURED') return { label: 'مدفوع إلكترونياً — لا تحصّل شيئاً', isCash: false, paid: true };
+      if (isObj && p.status === 'REFUNDED') return { label: 'مُسترجع — تأكد من الإدارة', isCash: false, paid: false };
       const m = txt.match(/الدفع:\s*([^|]+)/);
-      if (m) {
-        const raw = m[1].trim();
-        if (/apple/i.test(raw)) return { label: 'مدفوع أبل باي', isCash: false };
-        if (raw.includes('طويق')) return { label: 'محاسَب (طويق باي)', isCash: false };
-        if (raw.includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
-        return { label: raw, isCash: false };
-      }
-      if (txt.includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
-      if (/apple/i.test(txt)) return { label: 'مدفوع أبل باي', isCash: false };
-      if (txt.includes('شبكة') || txt.includes('مدى')) return { label: 'محاسَب (شبكة / مدى)', isCash: false };
-      return { label: 'غير محدد', isCash: false };
+      const raw = String(isObj ? (p.provider === 'tuwaiqpay' ? 'طويق' : p.method || '') : (typeof p === 'string' && p.trim()) || (m && m[1]) || '').trim();
+      if (raw.includes('كاش')) return { label: `${due} كاش`, isCash: true, paid: false };
+      if (raw.includes('شبكة') || raw.includes('مدى') || raw.includes('بطاقة')) return { label: `${due} شبكة / مدى`, isCash: false, paid: false };
+      if (raw.includes('طويق')) return { label: 'دفع إلكتروني غير مؤكد — تأكد من الإدارة قبل التسليم', isCash: false, paid: false };
+      if (/apple|تحويل/i.test(raw)) return { label: `${due} — Apple Pay / تحويل (تأكد من وصول المبلغ)`, isCash: false, paid: false };
+      return { label: raw ? `${due} — ${raw}` : 'طريقة الدفع غير محددة — تأكد من الإدارة', isCash: false, paid: false };
     }
-
     function extractPayment(o) { return paymentInfo(o).label; }
+    function placeText(o) { return Number(o.distanceKm) > 0 ? `المسافة: ${Number(o.distanceKm).toFixed(1)} كم` : `الحي: ${o.district || 'غير محدد'}`; }
     function extractCustomerName(o) { return String(o.customer || '').split('(')[0].trim() || 'عميل الرواق'; }
     function isTodayOrder(o) {
+      const now = new Date();
+      if (o.ts) return new Date(Number(o.ts)).toDateString() === now.toDateString();
       const d = o.createdDate || o.date;
-      if (d) return String(d).slice(0, 10) === new Date().toISOString().slice(0, 10);
-      if (o.ts) {
-        const dt = new Date(Number(o.ts)), now = new Date();
-        return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
-      }
-      return false;
+      return Boolean(d) && String(d).slice(0, 10) === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     }
     function orderSortKey(o) {
       const ts = Number(o.ts) || 0;
@@ -522,7 +529,7 @@
       return ts || (Number.isFinite(numId) ? numId : 0);
     }
     function statusLabel(st) {
-      return ({ NEW: 'جديد (مسند لك)', PREPARING: 'قيد التحضير', READY: 'جاهز', OUT: 'مع المندوب', DONE: 'تم تسليم الطلب', REJECTED: 'مرفوض' })[st] || st;
+      return ({ NEW: 'بانتظار قبول المطعم', PREPARING: 'قيد التحضير', READY: 'جاهز', OUT: 'مع المندوب', DONE: 'تم تسليم الطلب', REJECTED: 'مرفوض' })[st] || st;
     }
     function switchTab(tab) {
       currentTab = tab;
@@ -533,71 +540,64 @@
 
     async function updateOrderStatus(orderId, status) {
       if (updatingOrderId) return;
-      const idStr = String(orderId);
-      const found = orders.find(o => String(o.id) === idStr);
-      const label = found ? orderLabelId(found) : idStr;
-      updatingOrderId = idStr;
-      render();
+      const idStr = String(orderId), found = orders.find(o => String(o.id) === idStr), label = found ? orderLabelId(found) : idStr;
+      if (status === 'DONE' && !confirm(`تأكيد تسليم الطلب #${label}؟\n${found ? extractPayment(found) : ''}`)) return;
+      updatingOrderId = idStr; render();
       try {
-        const res = await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(idStr)}/status.json`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(status)
+        await withWrite(async () => {
+          const live = await checkLiveOrder(idStr); if (!live) return;
+          await db(`orders/${encodeURIComponent(idStr)}/status`, 'PUT', status);
+          orders = orders.map(o => String(o.id) === idStr ? { ...live, status } : o);
+          showToast(status === 'DONE' ? `تم تسليم الطلب #${label}` : `تم تحديث حالة الطلب #${label}`);
+          // حتى يرى العميل التحديث في صفحة التتبع فوراً
+          await db(`orderTracking/${encodeURIComponent(idStr)}`, 'PATCH', { status, assignedDriverName: session ? session.name : '', updatedAt: Date.now() }).catch(() => {});
         });
-        if (!res.ok) throw new Error('HTTP');
-        await fetch(`${FIREBASE_DB_URL}/meta/rev.json`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now())
-        });
-        orders = orders.map(o => String(o.id) === idStr ? { ...o, status } : o);
-        syncRingState();
-        showToast(status === 'DONE' ? `تم تسليم الطلب #${label}` : `تم تحديث حالة الطلب #${label}`);
       } catch (e) {
-        showToast('تعذر تحديث حالة الطلب.');
-      } finally {
-        updatingOrderId = null;
-        render();
-      }
+        showToast('تعذر تحديث حالة الطلب، تأكد من الاتصال وأعد المحاولة');
+      } finally { updatingOrderId = null; syncRingState(); render(); }
     }
 
     async function syncOrders(manual = false) {
       if (!session) return;
+      const conn = document.getElementById('connStatus'), startSeq = writeSeq, who = session.id;
       try {
-        const res = await fetch(`${FIREBASE_DB_URL}/orders.json`, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP');
-        const data = await res.json();
-        const list = !data ? [] : (Array.isArray(data) ? data.filter(Boolean) : Object.entries(data).map(([k, v]) => ({ id: k, ...(v || {}) })));
-        const mine = list.filter(o => o && o.type === 'DELIVERY' && isAssignedToMe(o));
-
-        orders = mine.sort((a, b) => orderSortKey(b) - orderSortKey(a));
-        document.getElementById('connStatus').textContent = 'متصل مباشرة';
-
-        syncRingState();
-        render();
+        const data = await db('orders');
+        if (!session || session.id !== who || writing || startSeq !== writeSeq) return;
+        const list = !data ? [] : (Array.isArray(data) ? data.filter(Boolean) : Object.entries(data).filter(([, v]) => v && typeof v === 'object').map(([k, v]) => ({ ...v, id: v.id || k })));
+        orders = list.map(o => ({ ...o, status: normStatus(o.status) })).filter(o => o.type === 'DELIVERY' && isAssignedToMe(o)).sort((a, b) => orderSortKey(b) - orderSortKey(a));
+        // طلب خرج من عندي ثم عاد يرن من جديد
+        const mine = new Set(orders.map(o => String(o.id)));
+        [mutedIds, acceptedIds].forEach(set => [...set].forEach(id => { if (!mine.has(id)) set.delete(id); }));
+        saveAcceptedIds();
+        conn.textContent = 'متصل مباشرة'; conn.style.color = '';
+        syncRingState(); render();
         if (manual) showToast('تم تحديث طلباتك');
       } catch (e) {
-        document.getElementById('connStatus').textContent = 'تعذر الاتصال...';
+        conn.textContent = e.denied ? '⚠️ لا توجد صلاحية — تواصل مع الإدارة' : '⚠️ لا يوجد اتصال، الطلبات الجديدة لن تصل';
+        conn.style.color = '#9c2b2b';
       }
     }
-
     function render() {
       const activeList = orders.filter(o => ACTIVE_STATUSES.includes(o.status));
       const todayDone = orders.filter(o => o.status === 'DONE' && isTodayOrder(o));
       const totalToday = todayDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
-      const cashCount = todayDone.filter(o => paymentInfo(o).isCash).length;
+      const cashToday = todayDone.filter(o => paymentInfo(o).isCash).reduce((s, o) => s + (Number(o.total) || 0), 0);
 
       document.getElementById('statActive').textContent = String(activeList.length);
       document.getElementById('statDoneToday').textContent = String(todayDone.length);
       document.getElementById('statTotalToday').textContent = `${totalToday} ر.س`;
-      document.getElementById('statPaymentSplit').textContent = `${cashCount} / ${todayDone.length - cashCount}`;
+      document.getElementById('statPaymentSplit').textContent = `${cashToday} ر.س`;
       document.getElementById('tabActiveCount').textContent = String(activeList.length);
       document.getElementById('tabHistoryCount').textContent = String(todayDone.length);
 
       const list = currentTab === 'active' ? activeList : todayDone;
       const box = document.getElementById('ordersList');
       if (!list.length) {
-        box.innerHTML = `<div class="empty">${currentTab === 'active' ? 'لا توجد طلبات مسندة إليك حالياً.' : 'لا توجد طلبات مسلّمة لك اليوم.'}</div>`;
+        box._html = ''; box.innerHTML = `<div class="empty">${currentTab === 'active' ? 'لا توجد طلبات مسندة إليك حالياً.' : 'لا توجد طلبات مسلّمة لك اليوم.'}</div>`;
         return;
       }
 
-      box.innerHTML = list.map(o => {
+      const html = list.map(o => {
         const phone = extractPhone(o), mapUrl = extractMapUrl(o), payment = extractPayment(o), name = extractCustomerName(o);
         const isDone = o.status === 'DONE', pendingAccept = needsDriverAcceptance(o), busy = updatingOrderId === String(o.id);
         const kitchenBody = o.kitchen || o.itemsSummary || 'بدون تفاصيل أصناف';
@@ -612,19 +612,25 @@
               <div class="info-box"><strong>العميل:</strong> ${escapeHtml(name)}</div>
               <div class="info-box"><strong>الجوال:</strong> ${phone ? `<a href="tel:${escapeHtml(phone)}" style="color:var(--maroon); font-weight:bold;">${escapeHtml(phone)}</a>` : 'غير متوفر'}</div>
               <div class="info-box"><strong>الحساب / الدفع:</strong> <span style="color:var(--maroon); font-weight:bold;">${Number(o.total || 0)} ر.س</span> — ${escapeHtml(payment)}</div>
-              <div class="info-box"><strong>الحي / التفاصيل:</strong> ${escapeHtml(o.district || '')} ${o.houseDetails ? '• ' + escapeHtml(o.houseDetails) : ''}</div>
+              <div class="info-box"><strong>الموقع:</strong> ${escapeHtml(placeText(o))} ${o.houseDetails ? '• ' + escapeHtml(o.houseDetails) : ''}</div>
             </div>
             <div class="items-box">${escapeHtml(kitchenBody)}</div>
             <div class="actions">
-              ${pendingAccept ? `<button class="btn btn-primary" type="button" ${busy ? 'disabled' : ''} onclick="acceptAssignedOrder('${escapeHtml(o.id)}')">✅ قبول الطلب وإيقاف الرنين</button>` : ''}
+              ${pendingAccept ? `<button class="btn btn-primary" type="button" ${busy ? 'disabled' : ''} data-act="ACCEPT" data-id="${escapeHtml(o.id)}">✅ قبول الطلب وإيقاف الرنين</button>` : ''}
               ${mapUrl ? `<a class="btn btn-primary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">🗺️ فتح الموقع في قوقل ماب</a>` : ''}
               ${phone ? `<a class="btn btn-secondary" href="tel:${escapeHtml(phone)}">📞 اتصال بالعميل</a>` : ''}
-              ${o.status !== 'OUT' && !isDone ? `<button class="btn btn-gold" type="button" ${busy ? 'disabled' : ''} onclick="updateOrderStatus('${escapeHtml(o.id)}', 'OUT')">🛵 خرجت بالطلب</button>` : ''}
-              ${!isDone ? `<button class="btn btn-success" type="button" ${busy ? 'disabled' : ''} onclick="updateOrderStatus('${escapeHtml(o.id)}', 'DONE')">✅ تم تسليم الطلب</button>` : ''}
+              ${!pendingAccept && ['PREPARING', 'READY'].includes(o.status) ? `<button class="btn btn-gold" type="button" ${busy ? 'disabled' : ''} data-act="OUT" data-id="${escapeHtml(o.id)}">🛵 خرجت بالطلب</button>` : ''}
+              ${!pendingAccept && o.status === 'OUT' ? `<button class="btn btn-success" type="button" ${busy ? 'disabled' : ''} data-act="DONE" data-id="${escapeHtml(o.id)}">✅ تم تسليم الطلب</button>` : ''}
             </div>
           </article>`;
       }).join('');
+      if (box._html !== html) { box._html = html; box.innerHTML = html; }
     }
+    document.getElementById('ordersList').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-act]'); if (!btn) return;
+      if (btn.dataset.act === 'ACCEPT') acceptAssignedOrder(btn.dataset.id);
+      else updateOrderStatus(btn.dataset.id, btn.dataset.act);
+    });
 
     if (session && session.id && session.code) startPortal();
   </script>
