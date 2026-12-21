@@ -35,6 +35,7 @@
       text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
       gap: 6px; padding: 10px 14px; font-size: 13px;
     }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--maroon); color: #fff; }
     .btn-success { background: var(--ok); color: #fff; }
     .btn-gold { background: var(--gold); color: #fff; }
@@ -137,7 +138,7 @@
         <div class="stat"><small>طلباتك النشطة</small><strong id="statActive">0</strong></div>
         <div class="stat"><small>مُسلّم اليوم</small><strong id="statDoneToday">0</strong></div>
         <div class="stat"><small>إجمالي اليوم</small><strong id="statTotalToday">0 ر.س</strong></div>
-        <div class="stat"><small>كاش / شبكة (اليوم)</small><strong id="statPaymentSplit">0 / 0</strong></div>
+        <div class="stat"><small>كاش / محاسَب (اليوم)</small><strong id="statPaymentSplit">0 / 0</strong></div>
       </section>
 
       <div class="tabs">
@@ -166,6 +167,7 @@
     let audioCtx = null;
     let alertTimer = null;
     let pollTimer = null;
+    let updatingOrderId = null;
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -268,10 +270,16 @@
     }
     function playLoudAlert(singleOnly = false) {
       beepOnce();
+      try { if (navigator.vibrate) navigator.vibrate([250, 120, 250]); } catch (e) {}
       if (singleOnly) return;
       stopAlertLoop();
       let c = 0;
-      alertTimer = setInterval(() => { c += 1; beepOnce(); if (c >= 8) stopAlertLoop(); }, 1500);
+      alertTimer = setInterval(() => {
+        c += 1;
+        beepOnce();
+        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+        if (c >= 8) stopAlertLoop();
+      }, 1500);
     }
     function stopAlertLoop() {
       clearInterval(alertTimer); alertTimer = null;
@@ -299,20 +307,55 @@
       const coord = txt.match(/(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
       return coord ? `https://maps.google.com/?q=${coord[1]},${coord[2]}` : '';
     }
-    function extractPayment(o) {
-      if (o.payment) return String(o.payment);
-      const m = String(o.customer || '').match(/الدفع:\s*([^|]+)/);
-      if (m) return m[1].trim();
-      const txt = String(o.customer || '');
-      if (txt.includes('كاش')) return 'كاش عند الاستلام';
-      if (txt.includes('شبكة') || txt.includes('مدى')) return 'شبكة / مدى';
-      if (txt.includes('Apple')) return 'Apple Pay / تحويل';
-      return 'غير محدد';
+
+    function paymentInfo(o) {
+      const p = o && o.payment;
+      const txt = String(o && o.customer || '');
+      if (p && typeof p === 'object') {
+        if (p.provider === 'tuwaiqpay') {
+          if (p.status === 'CAPTURED') return { label: 'محاسَب (طويق باي)', isCash: false };
+          if (p.status === 'REFUNDED') return { label: 'مسترجع (طويق باي)', isCash: false };
+          return { label: 'محاسَب (محجوز طويق باي)', isCash: false };
+        }
+        if (/apple/i.test(String(p.method || ''))) return { label: 'مدفوع أبل باي', isCash: false };
+        if (String(p.method || '').includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
+        if (p.method) return { label: String(p.method), isCash: false };
+      }
+      if (typeof p === 'string' && p.trim()) {
+        if (/apple/i.test(p)) return { label: 'مدفوع أبل باي', isCash: false };
+        if (p.includes('طويق')) return { label: 'محاسَب (طويق باي)', isCash: false };
+        if (p.includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
+        return { label: p.trim(), isCash: false };
+      }
+      const m = txt.match(/الدفع:\s*([^|]+)/);
+      if (m) {
+        const raw = m[1].trim();
+        if (/apple/i.test(raw)) return { label: 'مدفوع أبل باي', isCash: false };
+        if (raw.includes('طويق')) return { label: 'محاسَب (طويق باي)', isCash: false };
+        if (raw.includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
+        return { label: raw, isCash: false };
+      }
+      if (txt.includes('كاش')) return { label: 'كاش عند الاستلام', isCash: true };
+      if (/apple/i.test(txt)) return { label: 'مدفوع أبل باي', isCash: false };
+      if (txt.includes('شبكة') || txt.includes('مدى')) return { label: 'محاسَب (شبكة / مدى)', isCash: false };
+      return { label: 'غير محدد', isCash: false };
     }
+
+    function extractPayment(o) { return paymentInfo(o).label; }
     function extractCustomerName(o) { return String(o.customer || '').split('(')[0].trim() || 'عميل الرواق'; }
     function isTodayOrder(o) {
       const d = o.createdDate || o.date;
-      return d ? String(d).slice(0, 10) === new Date().toISOString().slice(0, 10) : true;
+      if (d) return String(d).slice(0, 10) === new Date().toISOString().slice(0, 10);
+      if (o.ts) {
+        const dt = new Date(Number(o.ts)), now = new Date();
+        return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth() && dt.getDate() === now.getDate();
+      }
+      return false;
+    }
+    function orderSortKey(o) {
+      const ts = Number(o.ts) || 0;
+      const numId = Number(o.id);
+      return ts || (Number.isFinite(numId) ? numId : 0);
     }
     function statusLabel(st) {
       return ({ NEW: 'جديد (مسند لك)', PREPARING: 'قيد التحضير', READY: 'جاهز', OUT: 'مع المندوب', DONE: 'تم تسليم الطلب', REJECTED: 'مرفوض' })[st] || st;
@@ -325,6 +368,9 @@
     }
 
     async function updateOrderStatus(orderId, status) {
+      if (updatingOrderId) return;
+      updatingOrderId = String(orderId);
+      render();
       try {
         const res = await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(orderId)}/status.json`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(status)
@@ -334,10 +380,12 @@
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now())
         });
         orders = orders.map(o => String(o.id) === String(orderId) ? { ...o, status } : o);
-        render();
         showToast(status === 'DONE' ? `تم تسليم الطلب #${orderId}` : `تم تحديث حالة الطلب #${orderId}`);
       } catch (e) {
         showToast('تعذر تحديث حالة الطلب.');
+      } finally {
+        updatingOrderId = null;
+        render();
       }
     }
 
@@ -353,7 +401,7 @@
         const newArrivals = mine.filter(o => ACTIVE_STATUSES.includes(o.status) && !seenIds.has(String(o.id)));
         mine.forEach(o => seenIds.add(String(o.id)));
 
-        orders = mine.sort((a, b) => Number(b.id) - Number(a.id));
+        orders = mine.sort((a, b) => orderSortKey(b) - orderSortKey(a));
         document.getElementById('connStatus').textContent = 'متصل مباشرة';
 
         if (!firstLoad && newArrivals.length > 0) {
@@ -375,7 +423,7 @@
       const activeList = orders.filter(o => ACTIVE_STATUSES.includes(o.status));
       const todayDone = orders.filter(o => o.status === 'DONE' && isTodayOrder(o));
       const totalToday = todayDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
-      const cashCount = todayDone.filter(o => extractPayment(o).includes('كاش')).length;
+      const cashCount = todayDone.filter(o => paymentInfo(o).isCash).length;
 
       document.getElementById('statActive').textContent = String(activeList.length);
       document.getElementById('statDoneToday').textContent = String(todayDone.length);
@@ -393,7 +441,8 @@
 
       box.innerHTML = list.map(o => {
         const phone = extractPhone(o), mapUrl = extractMapUrl(o), payment = extractPayment(o), name = extractCustomerName(o);
-        const isDone = o.status === 'DONE', isNew = o.status === 'NEW';
+        const isDone = o.status === 'DONE', isNew = o.status === 'NEW', busy = updatingOrderId === String(o.id);
+        const kitchenBody = o.kitchen || o.itemsSummary || 'بدون تفاصيل أصناف';
         return `
           <article class="card ${isNew ? 'new-alert' : ''}">
             <div class="card-top">
@@ -406,12 +455,12 @@
               <div class="info-box"><strong>الحساب / الدفع:</strong> <span style="color:var(--maroon); font-weight:bold;">${Number(o.total || 0)} ر.س</span> — ${escapeHtml(payment)}</div>
               <div class="info-box"><strong>الحي / التفاصيل:</strong> ${escapeHtml(o.district || '')} ${o.houseDetails ? '• ' + escapeHtml(o.houseDetails) : ''}</div>
             </div>
-            <div class="items-box">${escapeHtml(o.itemsSummary || 'بدون تفاصيل أصناف')}</div>
+            <div class="items-box">${escapeHtml(kitchenBody)}</div>
             <div class="actions">
               ${mapUrl ? `<a class="btn btn-primary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">🗺️ فتح الموقع في قوقل ماب</a>` : ''}
               ${phone ? `<a class="btn btn-secondary" href="tel:${escapeHtml(phone)}">📞 اتصال بالعميل</a>` : ''}
-              ${o.status !== 'OUT' && !isDone ? `<button class="btn btn-gold" type="button" onclick="updateOrderStatus('${escapeHtml(o.id)}', 'OUT')">🛵 خرجت بالطلب</button>` : ''}
-              ${!isDone ? `<button class="btn btn-success" type="button" onclick="updateOrderStatus('${escapeHtml(o.id)}', 'DONE')">✅ تم تسليم الطلب</button>` : ''}
+              ${o.status !== 'OUT' && !isDone ? `<button class="btn btn-gold" type="button" ${busy ? 'disabled' : ''} onclick="updateOrderStatus('${escapeHtml(o.id)}', 'OUT')">🛵 خرجت بالطلب</button>` : ''}
+              ${!isDone ? `<button class="btn btn-success" type="button" ${busy ? 'disabled' : ''} onclick="updateOrderStatus('${escapeHtml(o.id)}', 'DONE')">✅ تم تسليم الطلب</button>` : ''}
             </div>
           </article>`;
       }).join('');
