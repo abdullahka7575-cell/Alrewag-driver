@@ -62,7 +62,11 @@
       background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
       padding: 15px; margin-bottom: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.04);
     }
-    .card.new-alert { border: 2px solid var(--gold-bright); }
+    .card.new-alert { border: 2px solid var(--gold-bright); animation: cardRing 1.2s infinite; }
+    @keyframes cardRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(212, 155, 53, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(212, 155, 53, 0); }
+    }
     .card-top {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       gap: 8px; border-bottom: 1px solid #f0e6e6; padding-bottom: 10px; margin-bottom: 10px;
@@ -120,7 +124,7 @@
         </div>
         <div class="controls">
           <button id="soundToggleBtn" class="btn-gold" type="button" onclick="toggleSound()">🔊 الصوت مفعّل</button>
-          <button class="btn-secondary" type="button" onclick="playLoudAlert(true)">🔔 اختبار الصوت</button>
+          <button class="btn-secondary" type="button" onclick="playLoudAlert(true)">🔔 اختبار الرنين</button>
           <button class="btn-primary" type="button" onclick="syncOrders(true)">↻ تحديث</button>
           <button class="btn-danger" type="button" onclick="logoutDriver()">خروج</button>
         </div>
@@ -128,10 +132,10 @@
 
       <div id="newOrderBanner" class="alert-banner">
         <div>
-          <strong style="font-size:15px;">🚨 وصل طلب توصيل جديد مسند إليك!</strong>
+          <strong style="font-size:15px;">📞 طلب توصيل جديد مسند إليك — يجب قبول الطلب لإيقاف الرنين!</strong>
           <div id="newOrderBannerText" style="font-size:12px; opacity:0.95; margin-top:2px;"></div>
         </div>
-        <button class="btn-gold" type="button" onclick="stopAlertLoop()">إيقاف التنبيه</button>
+        <button class="btn-gold" type="button" onclick="stopAlertLoop()">كتم مؤقت</button>
       </div>
 
       <section class="stats">
@@ -156,18 +160,23 @@
     const FIREBASE_DB_URL = 'https://alrewaq-alennaby-default-rtdb.asia-southeast1.firebasedatabase.app';
     const SESSION_KEY = 'ALREWAQ_DRIVER_SESSION_V1';
     const SOUND_KEY = 'ALREWAQ_DRIVER_SOUND_V1';
+    const ACCEPTED_KEY = 'ALREWAQ_DRIVER_ACCEPTED_IDS_V1';
     const ACTIVE_STATUSES = ['NEW', 'PREPARING', 'READY', 'OUT'];
 
     let session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
     let orders = [];
     let currentTab = 'active';
     let soundEnabled = localStorage.getItem(SOUND_KEY) !== 'false';
-    let seenIds = new Set();
-    let firstLoad = true;
+    let acceptedIds = new Set(JSON.parse(localStorage.getItem(ACCEPTED_KEY) || '[]'));
     let audioCtx = null;
-    let alertTimer = null;
+    let ringTimer = null;
     let pollTimer = null;
     let updatingOrderId = null;
+    let mutedTemporarily = false;
+
+    function saveAcceptedIds() {
+      try { localStorage.setItem(ACCEPTED_KEY, JSON.stringify([...acceptedIds])); } catch (e) {}
+    }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -180,7 +189,19 @@
     }
     function norm(s) { return String(s || '').trim().toLowerCase(); }
 
+    function unlockAudioOnGesture() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) {}
+    }
+    document.addEventListener('pointerdown', unlockAudioOnGesture, { passive: true });
+    document.addEventListener('keydown', unlockAudioOnGesture, { passive: true });
+
     async function loginDriver() {
+      unlockAudioOnGesture();
       const nameInput = document.getElementById('driverNameInput').value.trim();
       const codeInput = document.getElementById('driverCodeInput').value.trim();
       const errEl = document.getElementById('loginErr');
@@ -220,8 +241,6 @@
       stopAlertLoop();
       clearInterval(pollTimer);
       session = null;
-      seenIds = new Set();
-      firstLoad = true;
       localStorage.removeItem(SESSION_KEY);
       document.getElementById('portalScreen').style.display = 'none';
       document.getElementById('loginScreen').style.display = 'block';
@@ -238,52 +257,125 @@
     }
 
     function toggleSound() {
+      unlockAudioOnGesture();
       soundEnabled = !soundEnabled;
+      mutedTemporarily = false;
       localStorage.setItem(SOUND_KEY, String(soundEnabled));
       updateSoundBtn();
-      if (soundEnabled) playLoudAlert(true); else stopAlertLoop();
+      if (soundEnabled) syncRingState(); else stopRingTimerOnly();
     }
     function updateSoundBtn() {
       const btn = document.getElementById('soundToggleBtn');
       btn.textContent = soundEnabled ? '🔊 الصوت مفعّل' : '🔇 الصوت مكتوم';
       btn.className = soundEnabled ? 'btn-gold' : 'btn-secondary';
     }
-    function beepOnce() {
-      if (!soundEnabled) return;
+
+    // نغمة اتصال عالية ومزدوجة (تتكرر حتى يقبل المندوب الطلب)
+    function playCallRingOnce() {
+      if (!soundEnabled || mutedTemporarily) return;
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return;
         if (!audioCtx) audioCtx = new Ctx();
         if (audioCtx.state === 'suspended') audioCtx.resume();
         const now = audioCtx.currentTime;
-        [880, 1174.66, 880, 1318.51].forEach((freq, i) => {
-          const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(freq, now + i * 0.14);
-          gain.gain.setValueAtTime(0.001, now + i * 0.14);
-          gain.gain.exponentialRampToValueAtTime(0.45, now + i * 0.14 + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.13);
-          osc.connect(gain); gain.connect(audioCtx.destination);
-          osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 0.14);
+
+        const bursts = [0, 0.35, 1.05, 1.40];
+        bursts.forEach(offset => {
+          const osc1 = audioCtx.createOscillator();
+          const osc2 = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc1.type = 'triangle';
+          osc2.type = 'sine';
+          osc1.frequency.setValueAtTime(680, now + offset);
+          osc2.frequency.setValueAtTime(910, now + offset);
+
+          gain.gain.setValueAtTime(0.0001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.95, now + offset + 0.03);
+          gain.gain.setValueAtTime(0.95, now + offset + 0.20);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.26);
+
+          osc1.connect(gain);
+          osc2.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc1.start(now + offset);
+          osc2.start(now + offset);
+          osc1.stop(now + offset + 0.27);
+          osc2.stop(now + offset + 0.27);
         });
       } catch (e) {}
     }
-    function playLoudAlert(singleOnly = false) {
-      beepOnce();
-      try { if (navigator.vibrate) navigator.vibrate([250, 120, 250]); } catch (e) {}
-      if (singleOnly) return;
-      stopAlertLoop();
-      let c = 0;
-      alertTimer = setInterval(() => {
-        c += 1;
-        beepOnce();
-        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
-        if (c >= 8) stopAlertLoop();
-      }, 1500);
+
+    function stopRingTimerOnly() {
+      clearInterval(ringTimer);
+      ringTimer = null;
     }
+
+    function startContinuousRing() {
+      if (ringTimer) return;
+      playCallRingOnce();
+      try { if (navigator.vibrate) navigator.vibrate([500, 250, 500, 250, 500]); } catch (e) {}
+      ringTimer = setInterval(() => {
+        playCallRingOnce();
+        try { if (navigator.vibrate) navigator.vibrate([500, 250, 500]); } catch (e) {}
+      }, 2600);
+    }
+
+    function playLoudAlert(singleOnly = false) {
+      unlockAudioOnGesture();
+      mutedTemporarily = false;
+      playCallRingOnce();
+      try { if (navigator.vibrate) navigator.vibrate([400, 150, 400]); } catch (e) {}
+      if (!singleOnly) startContinuousRing();
+    }
+
     function stopAlertLoop() {
-      clearInterval(alertTimer); alertTimer = null;
+      mutedTemporarily = true;
+      stopRingTimerOnly();
       document.getElementById('newOrderBanner').style.display = 'none';
+    }
+
+    function needsDriverAcceptance(o) {
+      if (!o || !ACTIVE_STATUSES.includes(o.status)) return false;
+      if (o.driverAccepted === true) return false;
+      return !acceptedIds.has(String(o.id));
+    }
+
+    function syncRingState() {
+      const pendingAccept = orders.filter(needsDriverAcceptance);
+      const banner = document.getElementById('newOrderBanner');
+      if (!pendingAccept.length) {
+        mutedTemporarily = false;
+        stopRingTimerOnly();
+        banner.style.display = 'none';
+        return;
+      }
+      const first = pendingAccept[0];
+      document.getElementById('newOrderBannerText').textContent =
+        `طلب #${first.id} (${pendingAccept.length > 1 ? pendingAccept.length + ' طلبات بانتظار القبول • ' : ''}الحي: ${first.district || 'غير محدد'} — الإجمالي: ${Number(first.total || 0)} ر.س — ${extractPayment(first)})`;
+      banner.style.display = 'flex';
+      if (soundEnabled && !mutedTemporarily) startContinuousRing();
+    }
+
+    async function acceptAssignedOrder(orderId) {
+      const idStr = String(orderId);
+      acceptedIds.add(idStr);
+      saveAcceptedIds();
+      mutedTemporarily = false;
+      syncRingState();
+      render();
+      try {
+        await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(idStr)}/driverAccepted.json`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(true)
+        });
+        await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(idStr)}/driverAcceptedAt.json`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now())
+        });
+        orders = orders.map(o => String(o.id) === idStr ? { ...o, driverAccepted: true } : o);
+        showToast(`تم قبول الطلب #${idStr} وإيقاف الرنين`);
+      } catch (e) {
+        showToast(`تم قبول الطلب #${idStr} محلياً`);
+      }
     }
 
     function isAssignedToMe(o) {
@@ -380,6 +472,7 @@
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now())
         });
         orders = orders.map(o => String(o.id) === String(orderId) ? { ...o, status } : o);
+        syncRingState();
         showToast(status === 'DONE' ? `تم تسليم الطلب #${orderId}` : `تم تحديث حالة الطلب #${orderId}`);
       } catch (e) {
         showToast('تعذر تحديث حالة الطلب.');
@@ -398,20 +491,10 @@
         const list = !data ? [] : (Array.isArray(data) ? data.filter(Boolean) : Object.entries(data).map(([k, v]) => ({ id: k, ...(v || {}) })));
         const mine = list.filter(o => o && o.type === 'DELIVERY' && isAssignedToMe(o));
 
-        const newArrivals = mine.filter(o => ACTIVE_STATUSES.includes(o.status) && !seenIds.has(String(o.id)));
-        mine.forEach(o => seenIds.add(String(o.id)));
-
         orders = mine.sort((a, b) => orderSortKey(b) - orderSortKey(a));
         document.getElementById('connStatus').textContent = 'متصل مباشرة';
 
-        if (!firstLoad && newArrivals.length > 0) {
-          const first = newArrivals[0];
-          document.getElementById('newOrderBannerText').textContent =
-            `طلب #${first.id} — الحي: ${first.district || 'غير محدد'} — الإجمالي: ${Number(first.total || 0)} ر.س (${extractPayment(first)})`;
-          document.getElementById('newOrderBanner').style.display = 'flex';
-          playLoudAlert(false);
-        }
-        firstLoad = false;
+        syncRingState();
         render();
         if (manual) showToast('تم تحديث طلباتك');
       } catch (e) {
@@ -441,13 +524,13 @@
 
       box.innerHTML = list.map(o => {
         const phone = extractPhone(o), mapUrl = extractMapUrl(o), payment = extractPayment(o), name = extractCustomerName(o);
-        const isDone = o.status === 'DONE', isNew = o.status === 'NEW', busy = updatingOrderId === String(o.id);
+        const isDone = o.status === 'DONE', pendingAccept = needsDriverAcceptance(o), busy = updatingOrderId === String(o.id);
         const kitchenBody = o.kitchen || o.itemsSummary || 'بدون تفاصيل أصناف';
         return `
-          <article class="card ${isNew ? 'new-alert' : ''}">
+          <article class="card ${pendingAccept ? 'new-alert' : ''}">
             <div class="card-top">
               <div><strong>طلب توصيل #${escapeHtml(o.id)}</strong><span style="color:var(--muted); font-size:12px; margin-right:8px;">${escapeHtml(o.createdAt || '')}</span></div>
-              <span class="badge ${isDone ? 'b-ok' : (isNew ? 'b-warn' : 'b-info')}">${escapeHtml(statusLabel(o.status))}</span>
+              <span class="badge ${isDone ? 'b-ok' : (pendingAccept ? 'b-warn' : 'b-info')}">${pendingAccept ? 'بانتظار قبولك' : escapeHtml(statusLabel(o.status))}</span>
             </div>
             <div class="info-grid">
               <div class="info-box"><strong>العميل:</strong> ${escapeHtml(name)}</div>
@@ -457,6 +540,7 @@
             </div>
             <div class="items-box">${escapeHtml(kitchenBody)}</div>
             <div class="actions">
+              ${pendingAccept ? `<button class="btn btn-primary" type="button" ${busy ? 'disabled' : ''} onclick="acceptAssignedOrder('${escapeHtml(o.id)}')">✅ قبول الطلب وإيقاف الرنين</button>` : ''}
               ${mapUrl ? `<a class="btn btn-primary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">🗺️ فتح الموقع في قوقل ماب</a>` : ''}
               ${phone ? `<a class="btn btn-secondary" href="tel:${escapeHtml(phone)}">📞 اتصال بالعميل</a>` : ''}
               ${o.status !== 'OUT' && !isDone ? `<button class="btn btn-gold" type="button" ${busy ? 'disabled' : ''} onclick="updateOrderStatus('${escapeHtml(o.id)}', 'OUT')">🛵 خرجت بالطلب</button>` : ''}
