@@ -123,6 +123,7 @@
           </div>
         </div>
         <div class="controls">
+          <button id="availToggleBtn" class="btn-success" type="button" onclick="toggleAvailability()">🟢 متوفر</button>
           <button id="soundToggleBtn" class="btn-gold" type="button" onclick="toggleSound()">🔊 الصوت مفعّل</button>
           <button class="btn-secondary" type="button" onclick="playLoudAlert(true)">🔔 اختبار الرنين</button>
           <button class="btn-primary" type="button" onclick="syncOrders(true)">↻ تحديث</button>
@@ -167,6 +168,7 @@
     let orders = [];
     let currentTab = 'active';
     let soundEnabled = localStorage.getItem(SOUND_KEY) !== 'false';
+    let driverAvailable = session ? (session.available !== false) : true;
     let acceptedIds = new Set(JSON.parse(localStorage.getItem(ACCEPTED_KEY) || '[]'));
     let audioCtx = null;
     let ringTimer = null;
@@ -229,7 +231,9 @@
           return;
         }
 
-        session = { id: String(match.id), name: match.name, code: String(match.code) };
+        const isAvail = match.available !== false && match.active !== false;
+        session = { id: String(match.id), name: match.name, code: String(match.code), available: isAvail };
+        driverAvailable = isAvail;
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         startPortal();
       } catch (e) {
@@ -246,14 +250,61 @@
       document.getElementById('loginScreen').style.display = 'block';
     }
 
+    function updateAvailBtn() {
+      const btn = document.getElementById('availToggleBtn');
+      if (!btn) return;
+      btn.textContent = driverAvailable ? '🟢 متوفر' : '🔴 غير متوفر';
+      btn.className = driverAvailable ? 'btn-success' : 'btn-danger';
+    }
+
+    async function loadDriverAvailability() {
+      if (!session || !session.id) return;
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL}/drivers/${encodeURIComponent(session.id)}.json`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d) {
+          driverAvailable = d.available !== false && d.active !== false;
+          session.available = driverAvailable;
+          localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        }
+        updateAvailBtn();
+      } catch (e) {}
+    }
+
+    async function toggleAvailability() {
+      if (!session || !session.id) return;
+      driverAvailable = !driverAvailable;
+      session.available = driverAvailable;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      updateAvailBtn();
+      try {
+        await fetch(`${FIREBASE_DB_URL}/drivers/${encodeURIComponent(session.id)}.json`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ available: driverAvailable, active: driverAvailable })
+        });
+        await fetch(`${FIREBASE_DB_URL}/meta/rev.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Date.now())
+        });
+        showToast(driverAvailable ? 'تم تعيين حالتك: متوفر' : 'تم تعيين حالتك: غير متوفر');
+      } catch (e) {
+        showToast('تعذر تحديث حالتك في السحابة.');
+      }
+    }
+
     function startPortal() {
       document.getElementById('loginScreen').style.display = 'none';
       document.getElementById('portalScreen').style.display = 'block';
       document.getElementById('activeDriverName').textContent = session.name;
+      updateAvailBtn();
+      loadDriverAvailability();
       updateSoundBtn();
       syncOrders(false);
       clearInterval(pollTimer);
-      pollTimer = setInterval(() => syncOrders(false), 4000);
+      pollTimer = setInterval(() => { syncOrders(false); loadDriverAvailability(); }, 4000);
     }
 
     function toggleSound() {
