@@ -192,6 +192,7 @@
       return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function norm(s) { return String(s || '').trim().toLowerCase(); }
+    function orderLabelId(o) { return (o && (o.displayId || o.id)) || ''; }
 
     function unlockAudioOnGesture() {
       try {
@@ -339,7 +340,6 @@
       btn.className = soundEnabled ? 'btn-gold' : 'btn-secondary';
     }
 
-    // نغمة اتصال عالية ومزدوجة (تتكرر حتى يقبل المندوب الطلب)
     function playCallRingOnce() {
       if (!soundEnabled || mutedTemporarily) return;
       try {
@@ -420,14 +420,17 @@
         return;
       }
       const first = pendingAccept[0];
+      const firstLabel = orderLabelId(first);
       document.getElementById('newOrderBannerText').textContent =
-        `طلب #${first.id} (${pendingAccept.length > 1 ? pendingAccept.length + ' طلبات بانتظار القبول • ' : ''}الحي: ${first.district || 'غير محدد'} — الإجمالي: ${Number(first.total || 0)} ر.س — ${extractPayment(first)})`;
+        `طلب #${firstLabel} (${pendingAccept.length > 1 ? pendingAccept.length + ' طلبات بانتظار القبول • ' : ''}الحي: ${first.district || 'غير محدد'} — الإجمالي: ${Number(first.total || 0)} ر.س — ${extractPayment(first)})`;
       banner.style.display = 'flex';
       if (soundEnabled && !mutedTemporarily) startContinuousRing();
     }
 
     async function acceptAssignedOrder(orderId) {
       const idStr = String(orderId);
+      const found = orders.find(o => String(o.id) === idStr);
+      const label = found ? orderLabelId(found) : idStr;
       acceptedIds.add(idStr);
       saveAcceptedIds();
       mutedTemporarily = false;
@@ -441,9 +444,9 @@
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now())
         });
         orders = orders.map(o => String(o.id) === idStr ? { ...o, driverAccepted: true } : o);
-        showToast(`تم قبول الطلب #${idStr} وإيقاف الرنين`);
+        showToast(`تم قبول الطلب #${label} وإيقاف الرنين`);
       } catch (e) {
-        showToast(`تم قبول الطلب #${idStr} محلياً`);
+        showToast(`تم قبول الطلب #${label} محلياً`);
       }
     }
 
@@ -515,7 +518,7 @@
     }
     function orderSortKey(o) {
       const ts = Number(o.ts) || 0;
-      const numId = Number(o.id);
+      const numId = Number(o.displayId || o.id);
       return ts || (Number.isFinite(numId) ? numId : 0);
     }
     function statusLabel(st) {
@@ -530,19 +533,22 @@
 
     async function updateOrderStatus(orderId, status) {
       if (updatingOrderId) return;
-      updatingOrderId = String(orderId);
+      const idStr = String(orderId);
+      const found = orders.find(o => String(o.id) === idStr);
+      const label = found ? orderLabelId(found) : idStr;
+      updatingOrderId = idStr;
       render();
       try {
-        const res = await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(orderId)}/status.json`, {
+        const res = await fetch(`${FIREBASE_DB_URL}/orders/${encodeURIComponent(idStr)}/status.json`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(status)
         });
         if (!res.ok) throw new Error('HTTP');
         await fetch(`${FIREBASE_DB_URL}/meta/rev.json`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now())
         });
-        orders = orders.map(o => String(o.id) === String(orderId) ? { ...o, status } : o);
+        orders = orders.map(o => String(o.id) === idStr ? { ...o, status } : o);
         syncRingState();
-        showToast(status === 'DONE' ? `تم تسليم الطلب #${orderId}` : `تم تحديث حالة الطلب #${orderId}`);
+        showToast(status === 'DONE' ? `تم تسليم الطلب #${label}` : `تم تحديث حالة الطلب #${label}`);
       } catch (e) {
         showToast('تعذر تحديث حالة الطلب.');
       } finally {
@@ -595,10 +601,11 @@
         const phone = extractPhone(o), mapUrl = extractMapUrl(o), payment = extractPayment(o), name = extractCustomerName(o);
         const isDone = o.status === 'DONE', pendingAccept = needsDriverAcceptance(o), busy = updatingOrderId === String(o.id);
         const kitchenBody = o.kitchen || o.itemsSummary || 'بدون تفاصيل أصناف';
+        const labelId = orderLabelId(o);
         return `
           <article class="card ${pendingAccept ? 'new-alert' : ''}">
             <div class="card-top">
-              <div><strong>طلب توصيل #${escapeHtml(o.id)}</strong><span style="color:var(--muted); font-size:12px; margin-right:8px;">${escapeHtml(o.createdAt || '')}</span></div>
+              <div><strong>طلب توصيل #${escapeHtml(labelId)}</strong><span style="color:var(--muted); font-size:12px; margin-right:8px;">${escapeHtml(o.createdAt || '')}</span></div>
               <span class="badge ${isDone ? 'b-ok' : (pendingAccept ? 'b-warn' : 'b-info')}">${pendingAccept ? 'بانتظار قبولك' : escapeHtml(statusLabel(o.status))}</span>
             </div>
             <div class="info-grid">
