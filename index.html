@@ -107,7 +107,7 @@
       <input id="driverNameInput" type="text" placeholder="مثال: أحمد" />
       <label for="driverCodeInput">رمز الدخول (PIN)</label>
       <input id="driverCodeInput" type="password" inputmode="numeric" placeholder="مثال: 1234" />
-      <button class="btn-primary" style="width:100%; margin-top:14px; padding:12px;" type="button" onclick="loginDriver()">دخول إلى طلباتي</button>
+      <button id="loginBtn" class="btn-primary" style="width:100%; margin-top:14px; padding:12px;" type="button" onclick="loginDriver()">دخول إلى طلباتي</button>
       <div id="loginErr" style="color:#9c2b2b; font-size:12px; font-weight:bold; margin-top:10px;"></div>
     </section>
 
@@ -159,6 +159,7 @@
 
   <script>
     const FIREBASE_DB_URL = 'https://alrewaq-alennaby-default-rtdb.asia-southeast1.firebasedatabase.app';
+    const FIREBASE_API_KEY = 'AIzaSyB7_PTAkVhSoI9H70i-qTc3pJhmdwulMS4';
     const SESSION_KEY = 'ALREWAQ_DRIVER_SESSION_V1';
     const SOUND_KEY = 'ALREWAQ_DRIVER_SOUND_V1';
     const ACCEPTED_KEY = 'ALREWAQ_DRIVER_ACCEPTED_IDS_V1';
@@ -207,13 +208,57 @@
     document.addEventListener('pointerdown', unlockAudioOnGesture, { passive: true });
     document.addEventListener('keydown', unlockAudioOnGesture, { passive: true });
 
-    async function db(path, method, body) {
+    // حساب دخول المندوب يُشتق من اسمه ورمزه. يجب أن تتطابق هذه الدوال بين الأدمن وبوابة المندوب
+    const latinDigits = s => String(s ?? '').replace(/[٠-٩]/g, c => c.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 0x6F0);
+    function driverNameKey(name) { return latinDigits(name).normalize('NFKC').toLowerCase().replace(/[\u064B-\u0652\u0640\u200B-\u200F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim(); }
+    async function driverEmail(name) {
+      const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(driverNameKey(name)));
+      return Array.from(new Uint8Array(h)).slice(0, 14).map(b => b.toString(16).padStart(2, '0')).join('') + '@driver.alrewaq.app';
+    }
+    const driverPassword = code => 'Rwq-' + latinDigits(code).trim();
+    async function authCall(action, body) {
+      const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${action}?key=${encodeURIComponent(FIREBASE_API_KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true, ...body }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { const e = new Error((d.error && d.error.message) || 'HTTP ' + res.status); e.code = e.message.split(/[\s:]/)[0]; throw e; }
+      return d;
+    }
+
+    let idToken = null, idTokenExp = 0, tokenPromise = null;
+    function setTokens(token, refresh, expiresIn) {
+      idToken = token; idTokenExp = Date.now() + (Number(expiresIn) || 3600) * 1000;
+      if (session) { session.refreshToken = refresh || session.refreshToken; localStorage.setItem(SESSION_KEY, JSON.stringify(session)); }
+    }
+    function getToken(force) {
+      if (!force && idToken && idTokenExp > Date.now() + 120000) return Promise.resolve(idToken);
+      if (tokenPromise) return tokenPromise;
+      const who = session;
+      tokenPromise = (async () => {
+        if (!who || !who.refreshToken) throw new Error('NO_SESSION');
+        const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(FIREBASE_API_KEY)}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(who.refreshToken)}` });
+        const d = await res.json().catch(() => ({}));
+        if (session !== who) throw new Error('NO_SESSION');
+        if (!res.ok) {
+          if (res.status === 400) logoutDriver('انتهت الجلسة أو تغيّر رمز الدخول، ادخل من جديد.');
+          throw new Error('REFRESH ' + res.status);
+        }
+        setTokens(d.id_token, d.refresh_token, d.expires_in);
+        return idToken;
+      })().finally(() => { tokenPromise = null; });
+      return tokenPromise;
+    }
+    async function db(path, method, body, query, retried) {
+      const token = await getToken(retried);
       const opts = { method: method || 'GET', cache: 'no-store' };
       if (body !== undefined) { opts.headers = { 'Content-Type': 'application/json' }; opts.body = JSON.stringify(body); }
-      const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`, opts);
-      if (!res.ok) { const e = new Error('HTTP ' + res.status); e.denied = res.status === 401 || res.status === 403; throw e; }
+      const res = await fetch(`${FIREBASE_DB_URL}/${path}.json?${query ? query + '&' : ''}auth=${encodeURIComponent(token)}`, opts);
+      if (!res.ok) {
+        const why = await res.text().catch(() => ''), denied = /permission denied/i.test(why);
+        if (res.status === 401 && !denied && !retried) return db(path, method, body, query, true);
+        const e = new Error('HTTP ' + res.status); e.denied = denied || res.status === 403; throw e;
+      }
       return res.json();
     }
+    const mineBy = field => `orderBy=${encodeURIComponent(JSON.stringify(field))}&equalTo=${encodeURIComponent(JSON.stringify(session.uid))}`;
     // نسخة الطلبات التي بدأ جلبها قبل كتابة جديدة تُهمل حتى لا ترجع الحالة القديمة
     async function withWrite(fn) { writing++; writeSeq++; try { return await fn(); } finally { writing--; writeSeq++; } }
     function normStatus(st) {
@@ -238,33 +283,33 @@
         return;
       }
 
+      const btn = document.getElementById('loginBtn');
+      if (btn.disabled) return;
+      btn.disabled = true;
       try {
-        const res = await fetch(`${FIREBASE_DB_URL}/drivers.json`, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP');
-        const raw = await res.json();
-        const list = !raw ? [] : (Array.isArray(raw) ? raw.filter(Boolean) : Object.entries(raw).map(([id, v]) => ({ id, ...(v || {}) })));
-
-        const match = list.find(d =>
-          d && d.active !== false &&
-          norm(d.name) === norm(nameInput) &&
-          String(d.code || '').trim() === codeInput
-        );
-
-        if (!match) {
-          errEl.textContent = 'الاسم أو رمز الدخول غير صحيح أو الحساب متوقف.';
+        const a = await authCall('signInWithPassword', { email: await driverEmail(nameInput), password: driverPassword(codeInput) });
+        session = { uid: a.localId };
+        idToken = a.idToken; idTokenExp = Date.now() + (Number(a.expiresIn) || 3600) * 1000;
+        const found = Object.entries(await db('drivers', 'GET', undefined, mineBy('uid')) || {})[0];
+        const [id, d] = found || [];
+        if (!d || d.active === false) {
+          session = null; idToken = null;
+          errEl.textContent = d ? 'حسابك مقفل من الإدارة.' : 'حسابك غير مفعّل. اطلب من الإدارة فتح صفحة الأدمن ثم أعد المحاولة.';
           return;
         }
-
-        const isAvail = match.available !== false && match.active !== false;
-        session = { id: String(match.id), name: match.name, code: String(match.code), available: isAvail };
-        driverAvailable = isAvail;
-        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        driverAvailable = d.available !== false;
+        session = { id: String(id), uid: a.localId, name: d.name, code: latinDigits(d.code).trim(), available: driverAvailable };
+        setTokens(a.idToken, a.refreshToken, a.expiresIn);
         startPortal();
       } catch (e) {
-        errEl.textContent = 'تعذر التحقق من قاعدة البيانات. تأكد من الإنترنت، وإن استمرت المشكلة فتواصل مع الإدارة.';
-      }
+        session = null; idToken = null;
+        errEl.textContent = ['INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD', 'EMAIL_NOT_FOUND', 'INVALID_EMAIL'].includes(e.code) ? 'الاسم أو رمز الدخول غير صحيح. اكتب الاسم كما هو مسجل عند الإدارة.'
+          : e.code === 'TOO_MANY_ATTEMPTS_TRY_LATER' ? 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة.'
+          : e.code === 'USER_DISABLED' ? 'هذا الحساب موقوف.'
+          : e.denied ? 'قواعد Firebase الجديدة لم تُنشر بعد. تواصل مع الإدارة.'
+          : e instanceof TypeError ? 'تعذر الاتصال، تأكد من الإنترنت وأعد المحاولة.' : 'تعذر الدخول، أعد المحاولة أو تواصل مع الإدارة.';
+      } finally { btn.disabled = false; }
     }
-
     function logoutDriver(reason) {
       stopRingTimerOnly(); mutedIds.clear(); orders = [];
       document.getElementById('newOrderBanner').style.display = 'none';
@@ -273,7 +318,7 @@
       document.getElementById('loginErr').textContent = typeof reason === 'string' ? reason : '';
       clearInterval(pollTimer);
       pollTimer = null;
-      session = null;
+      session = null; idToken = null;
       localStorage.removeItem(SESSION_KEY);
       document.getElementById('portalScreen').style.display = 'none';
       document.getElementById('loginScreen').style.display = 'block';
@@ -293,7 +338,7 @@
         if (!session) return;
         lastAvailabilityCheck = Date.now();
         // الإدارة أقفلت الحساب أو حذفته أو غيّرت الرمز: خروج، إلا إذا كان معه طلب لم يُسلّم
-        const revoked = !d ? 'تم حذف حسابك من الإدارة.' : d.active === false ? 'حسابك مقفل من الإدارة.' : String(d.code || '').trim() !== session.code ? 'تغيّر رمز الدخول، أدخل الرمز الجديد.' : '';
+        const revoked = !d ? 'تم حذف حسابك من الإدارة.' : d.active === false ? 'حسابك مقفل من الإدارة.' : latinDigits(d.code).trim() !== session.code ? 'تغيّر رمز الدخول، أدخل الرمز الجديد.' : '';
         if (revoked && !orders.some(o => ACTIVE_STATUSES.includes(o.status))) { logoutDriver(revoked); return; }
         driverAvailable = Boolean(d && d.available !== false && d.active !== false);
         session.available = driverAvailable;
@@ -314,7 +359,6 @@
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         lastAvailabilityCheck = Date.now();
         showToast(next ? 'تم تعيين حالتك: متوفر' : 'تم تعيين حالتك: غير متوفر');
-        db('meta/rev', 'PUT', Date.now()).catch(() => {});
       } catch (e) {
         showToast('تعذر تحديث حالتك في السحابة.');
       } finally { btn.disabled = false; updateAvailBtn(); }
@@ -445,9 +489,10 @@
 
     // يتأكد من الطلب في السحابة قبل أي تعديل: موجود، ومسند لهذا المندوب، ولم يُغلق
     async function checkLiveOrder(idStr) {
-      const live = await db(`orders/${encodeURIComponent(idStr)}`);
+      // القواعد تمنع قراءة طلب حُذف أو أُسند لغيري، فالرفض هنا يعني أنه لم يعد لي
+      const live = await db(`orders/${encodeURIComponent(idStr)}`).catch(e => { if (e.denied) return null; throw e; });
       const o = live && { ...live, id: live.id || idStr, status: normStatus(live.status) };
-      const why = !o ? 'لم يعد موجوداً' : !isAssignedToMe(o) ? 'أُسند لمندوب آخر' : o.status === 'REJECTED' ? 'مرفوض' : o.status === 'DONE' ? 'مُسلّم مسبقاً' : '';
+      const why = !o ? 'لم يعد مسنداً لك' : !isAssignedToMe(o) ? 'أُسند لمندوب آخر' : o.status === 'REJECTED' ? 'مرفوض' : o.status === 'DONE' ? 'مُسلّم مسبقاً' : '';
       if (!why) return o;
       orders = (o && isAssignedToMe(o)) ? orders.map(x => String(x.id) === idStr ? o : x) : orders.filter(x => String(x.id) !== idStr);
       showToast(`الطلب ${why}`);
@@ -561,7 +606,7 @@
       if (!session) return;
       const conn = document.getElementById('connStatus'), startSeq = writeSeq, who = session.id;
       try {
-        const data = await db('orders');
+        const data = await db('orders', 'GET', undefined, mineBy('driverUid'));
         if (!session || session.id !== who || writing || startSeq !== writeSeq) return;
         const list = !data ? [] : (Array.isArray(data) ? data.filter(Boolean) : Object.entries(data).filter(([, v]) => v && typeof v === 'object').map(([k, v]) => ({ ...v, id: v.id || k })));
         orders = list.map(o => ({ ...o, status: normStatus(o.status) })).filter(o => o.type === 'DELIVERY' && isAssignedToMe(o)).sort((a, b) => orderSortKey(b) - orderSortKey(a));
@@ -632,7 +677,7 @@
       else updateOrderStatus(btn.dataset.id, btn.dataset.act);
     });
 
-    if (session && session.id && session.code) startPortal();
+    if (session && session.id && session.uid && session.refreshToken) startPortal(); else session = null;
   </script>
 </body>
 </html>
