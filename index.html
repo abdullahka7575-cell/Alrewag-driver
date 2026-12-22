@@ -2,160 +2,181 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#780f16" />
+  <link rel="icon" href="logo.png" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <title>الرواق العنابي — بوابة المندوب (فرع الصفا)</title>
   <style>
-    :root {
-      --bg: #f8f6f6; --surface: #ffffff; --surface-soft: #fcf8f8;
-      --maroon: #6e1c22; --maroon-dark: #4f1217; --gold: #b88228;
-      --gold-bright: #d49b35; --text: #221415; --muted: #6c585a;
-      --border: #e6d8d8; --ok: #176637; --ok-bg: #e8f6ed;
-      --warn: #8c5c12; --warn-bg: #fdf4e4;
-    }
-    * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
-    .container { max-width: 980px; margin: 0 auto; padding: 14px; }
-    h1, h2, h3 { margin: 0; color: var(--maroon); }
-    .hero {
-      background: linear-gradient(135deg, #ffffff 0%, #fbf3f3 100%);
-      border: 1px solid var(--border); border-right: 5px solid var(--maroon);
-      border-radius: 16px; padding: 16px; margin-bottom: 14px;
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
-    }
-    .brand { display: flex; align-items: center; gap: 14px; }
-    .logo-wrap {
-      width: 72px; height: 72px; border-radius: 50%; overflow: hidden;
-      border: 3px solid var(--gold); background: var(--maroon); flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .logo-wrap img { width: 72px; height: 72px; object-fit: contain; display: block; }
-    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    button, a.btn {
-      border: none; border-radius: 10px; font-weight: bold; cursor: pointer;
-      text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
-      gap: 6px; padding: 10px 14px; font-size: 13px;
-    }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary { background: var(--maroon); color: #fff; }
-    .btn-success { background: var(--ok); color: #fff; }
-    .btn-gold { background: var(--gold); color: #fff; }
-    .btn-secondary { background: #fff; color: var(--maroon); border: 1px solid var(--maroon); }
-    .btn-danger { background: #9c2b2b; color: #fff; }
-    .login-card {
-      max-width: 440px; margin: 36px auto; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 16px; padding: 20px;
-      box-shadow: 0 8px 26px rgba(78, 18, 23, 0.08);
-    }
-    label { display: block; font-size: 13px; font-weight: bold; margin: 10px 0 5px; }
-    input {
-      width: 100%; padding: 11px 12px; border-radius: 10px;
-      border: 1px solid var(--border); font-size: 14px;
-    }
-    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-    .tab { background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 12px; border-radius: 12px; font-size: 14px; }
-    .tab.active { background: var(--maroon); color: #fff; border-color: var(--maroon-dark); }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
-    .stat small { color: var(--muted); display: block; font-size: 12px; }
-    .stat strong { color: var(--maroon); font-size: 18px; }
-    .card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      padding: 15px; margin-bottom: 12px; box-shadow: 0 3px 12px rgba(0,0,0,0.04);
-    }
-    .card.new-alert { border: 2px solid var(--gold-bright); animation: cardRing 1.2s infinite; }
-    @keyframes cardRing {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(212, 155, 53, 0.45); }
-      50% { box-shadow: 0 0 0 8px rgba(212, 155, 53, 0); }
-    }
-    .card-top {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 8px; border-bottom: 1px solid #f0e6e6; padding-bottom: 10px; margin-bottom: 10px;
-    }
-    .badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; }
-    .b-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #ebd09e; }
-    .b-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #9fd4b3; }
-    .b-info { background: #eef3ff; color: #24478f; border: 1px solid #b9ccf5; }
-    .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 10px; font-size: 13px; }
-    .info-box { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
-    .items-box { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; white-space: pre-line; font-size: 13px; margin-bottom: 12px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .alert-banner {
-      display: none; background: var(--maroon); color: #fff; border: 2px solid var(--gold-bright);
-      border-radius: 14px; padding: 14px 16px; margin-bottom: 14px;
-      justify-content: space-between; align-items: center; gap: 10px;
-    }
-    .toast {
-      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
-      background: var(--maroon); color: #fff; border: 1px solid var(--gold-bright);
-      padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: bold;
-      display: none; z-index: 999;
-    }
-    .empty { text-align: center; padding: 28px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+    :root { --bg:#f5efed; --card:#fff; --soft:#f8f3f2; --maroon:#780f16; --dark:#560810; --gold:#e3b04b; --ink:#26100f; --muted:#75605f; --line:#eadfdd; --ok:#1a7a43; --ok-bg:#e2f3e8; --red:#b3261e; --red-bg:#fdeae8; --blue:#1d5a8c; --blue-bg:#e5f0f9; --amber:#7d4c00; --amber-bg:#fff0d6; }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    [hidden] { display:none !important; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:500 16px/1.6 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif; }
+    h1,h2,h3,.num { font-family:Alexandria,"IBM Plex Sans Arabic",Tahoma,sans-serif; margin:0; line-height:1.35; }
+    button,input { font:inherit; color:inherit; }
+    button { cursor:pointer; border:0; background:none; }
+    button:disabled { opacity:.55; cursor:default; }
+    :focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
+    svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+    .btn { min-height:52px; padding:0 16px; border-radius:14px; display:inline-flex; align-items:center; justify-content:center; gap:9px; font-weight:700; text-decoration:none; background:var(--soft); color:var(--maroon); }
+    .btn.primary { background:var(--maroon); color:#fff; }
+    .btn.go { background:var(--blue); color:#fff; }
+    .btn.done { background:var(--ok); color:#fff; }
+    .btn.wide { width:100%; min-height:58px; font-size:18px; }
+
+    #loginScreen { min-height:100vh; min-height:100dvh; background:var(--maroon); }
+    .login { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:20px; }
+    .login-card { width:100%; max-width:400px; background:#fff; border-radius:24px; padding:30px 24px; }
+    .login-card .logo { width:92px; height:92px; display:block; margin:0 auto 14px; }
+    .login-card h2 { text-align:center; font-size:24px; }
+    .login-card p { text-align:center; color:var(--muted); margin:4px 0 20px; }
+    label { display:block; font-weight:600; margin:14px 0 6px; }
+    input { width:100%; min-height:52px; padding:0 14px; border:1.5px solid #cbbab8; border-radius:14px; background:#fff; font-size:17px; }
+    input:focus { outline:none; border-color:var(--maroon); box-shadow:0 0 0 3px #780f1622; }
+    #loginBtn { margin-top:22px; }
+    #loginErr { color:var(--red); font-weight:600; margin-top:12px; min-height:24px; }
+    .logo { border-radius:50%; border:2px solid var(--gold); background:var(--maroon); object-fit:contain; }
+
+    .top { background:var(--maroon); color:#fff; padding:calc(14px + env(safe-area-inset-top)) 16px 58px; }
+    .wrap { max-width:760px; margin:0 auto; }
+    .top-row { display:flex; align-items:center; gap:12px; }
+    .top .logo { width:50px; height:50px; flex:none; }
+    .top h1 { font-size:21px; overflow-wrap:anywhere; }
+    .who { flex:1; min-width:0; }
+    .conn { font-size:14px; color:#f3d9d6; display:flex; align-items:center; gap:7px; }
+    .conn::before { content:""; width:9px; height:9px; border-radius:50%; background:#d9b7b4; flex:none; }
+    .conn.ok::before { background:#5fdc8f; }
+    .conn.bad { color:#fff; font-weight:700; } .conn.bad::before { background:#ffb4a8; }
+    .ico { width:46px; height:46px; border-radius:14px; background:#ffffff1f; color:#fff; display:grid; place-items:center; flex:none; }
+    details.menu { position:relative; }
+    details.menu summary { list-style:none; cursor:pointer; } details.menu summary::-webkit-details-marker { display:none; }
+    .menu-pop { position:absolute; top:54px; left:0; z-index:30; width:236px; background:#fff; color:var(--ink); border-radius:18px; padding:8px; box-shadow:0 14px 40px #26100f40; }
+    .menu-pop button { width:100%; min-height:50px; border-radius:12px; padding:0 12px; display:flex; align-items:center; gap:12px; font-weight:600; text-align:start; }
+    .menu-pop button:active { background:var(--soft); }
+    .menu-pop .out { color:var(--red); }
+
+    .panel { margin-top:-44px; padding:0 14px calc(100px + env(safe-area-inset-bottom)); }
+    .avail { width:100%; background:#fff; border-radius:20px; padding:15px 18px; display:flex; align-items:center; gap:14px; text-align:start; }
+    .avail strong { display:block; font-family:Alexandria,Tahoma,sans-serif; font-size:18px; color:var(--ok); line-height:1.4; }
+    .avail small { color:var(--muted); font-size:14px; }
+    .avail > span:first-child { flex:1; }
+    .knob { width:62px; height:36px; border-radius:20px; background:var(--ok); position:relative; flex:none; transition:background .2s; }
+    .knob::after { content:""; position:absolute; top:4px; left:4px; width:28px; height:28px; border-radius:50%; background:#fff; transition:transform .2s; }
+    .avail.off strong { color:var(--red); } .avail.off .knob { background:#bfaeac; } .avail.off .knob::after { transform:translateX(26px); }
+    .notice { width:100%; margin-top:12px; border-radius:16px; padding:13px 16px; display:flex; align-items:center; gap:12px; font-weight:700; text-align:start; background:var(--amber-bg); color:var(--amber); }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); background:#fff; border-radius:20px; padding:14px 4px; margin:12px 0 22px; }
+    .stats div { text-align:center; padding:0 4px; } .stats div + div { border-inline-start:1px solid var(--line); }
+    .stats .num { display:block; font-size:20px; font-weight:700; color:var(--maroon); }
+    .stats small { color:var(--muted); font-size:13.5px; }
+    .panel > h2 { font-size:20px; margin:0 4px 12px; }
+
+    .card { background:var(--card); border-radius:22px; padding:18px; margin-bottom:14px; }
+    .card.ring { box-shadow:inset 0 0 0 3px var(--maroon); }
+    .card-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .card-top h3 { font-size:22px; } .card-top time { margin-inline-start:auto; color:var(--muted); font-size:14px; }
+    .chip { padding:4px 12px; border-radius:20px; font-size:14px; font-weight:700; background:var(--blue-bg); color:var(--blue); }
+    .chip.wait { background:var(--maroon); color:#fff; } .chip.ready { background:var(--amber-bg); color:var(--amber); } .chip.ok { background:var(--ok-bg); color:var(--ok); }
+    .cust { margin:14px 0; } .cust strong { font-size:18px; display:block; } .cust span { color:var(--muted); display:block; overflow-wrap:anywhere; }
+    .pay { border-radius:14px; padding:12px 14px; font-weight:700; font-size:17px; background:var(--red-bg); color:var(--red); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .pay.paid { background:var(--ok-bg); color:var(--ok); } .pay small { font-size:14px; white-space:nowrap; }
+    .two { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:12px 0; }
+    .items summary { min-height:46px; display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:var(--maroon); list-style:none; }
+    .items summary::-webkit-details-marker { display:none; } .items summary::after { content:""; width:8px; height:8px; border:solid; border-width:0 2px 2px 0; transform:rotate(45deg); margin-top:-4px; } .items[open] summary::after { transform:rotate(225deg); margin-top:4px; }
+    .items pre { font:inherit; margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--soft); border-radius:14px; padding:12px 14px; }
+    .hist { display:flex; align-items:center; gap:12px; padding:15px 18px; } .hist > div { flex:1; min-width:0; } .hist strong { display:block; } .hist small { color:var(--muted); font-size:14px; } .hist .num { font-size:18px; color:var(--maroon); font-weight:700; }
+    .empty { background:#fff; border-radius:22px; padding:44px 22px; text-align:center; color:var(--muted); } .empty svg { width:46px; height:46px; color:var(--maroon); } .empty strong { display:block; color:var(--ink); font-size:18px; margin-top:10px; }
+
+    .tabs { position:fixed; inset:auto 0 0; z-index:20; background:#fff; border-top:1px solid var(--line); padding:8px 14px calc(8px + env(safe-area-inset-bottom)); }
+    .tabs .wrap { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .tab { min-height:52px; border-radius:14px; display:flex; align-items:center; justify-content:center; gap:9px; font-weight:700; color:var(--muted); }
+    .tab.active { background:var(--maroon); color:#fff; }
+
+    #incoming { position:fixed; inset:0; z-index:100; background:var(--maroon); color:#fff; display:none; flex-direction:column; padding:calc(22px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); overflow:auto; }
+    #incoming .mid { margin:auto; width:100%; max-width:440px; text-align:center; padding:12px 0; }
+    .bell { width:112px; height:112px; border-radius:50%; background:var(--gold); color:var(--dark); display:grid; place-items:center; margin:0 auto 20px; animation:pulse 1s ease-out infinite; }
+    .bell svg { width:56px; height:56px; animation:swing .5s ease-in-out infinite alternate; }
+    @keyframes pulse { from { box-shadow:0 0 0 0 #e3b04b99; } to { box-shadow:0 0 0 34px #e3b04b00; } }
+    @keyframes swing { from { transform:rotate(-14deg); } to { transform:rotate(14deg); } }
+    #incoming h2 { font-size:30px; } #incoming .no { font-size:21px; color:var(--gold); font-weight:700; margin:4px 0 18px; }
+    .in-box { background:#fff; color:var(--ink); border-radius:20px; padding:6px 18px; text-align:start; }
+    .in-box div { padding:12px 0; } .in-box div + div { border-top:1px solid var(--line); } .in-box small { display:block; color:var(--muted); font-size:14px; } .in-box strong { font-size:18px; overflow-wrap:anywhere; }
+    .in-act { width:100%; max-width:440px; margin:0 auto; } .in-act .btn { width:100%; }
+    .in-act .accept { min-height:70px; font-size:22px; background:var(--gold); color:var(--dark); }
+    .in-act .quiet { background:none; color:#fff; margin-top:6px; }
+    .toast { position:fixed; bottom:calc(92px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 28px); background:var(--ink); color:#fff; padding:13px 20px; border-radius:14px; font-weight:600; text-align:center; display:none; z-index:120; }
+    @media (prefers-reduced-motion:reduce) { .bell,.bell svg { animation:none; } }
+    @media (max-height:700px) { .bell { width:76px; height:76px; margin-bottom:12px; } .bell svg { width:38px; height:38px; } #incoming h2 { font-size:25px; } #incoming .no { margin-bottom:10px; } .in-box div { padding:8px 0; } }
   </style>
 </head>
 <body>
-  <div class="container">
-    <section id="loginScreen" class="login-card">
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
-        <div class="logo-wrap"><img src="logo.png" alt="الرواق العنابي" onerror="this.style.display='none'" /></div>
-        <div>
-          <h2>دخول المندوب</h2>
-          <div style="font-size:12px; color:var(--muted);">الرواق العنابي — فرع الصفا</div>
-        </div>
-      </div>
-      <label for="driverNameInput">اسم المندوب</label>
-      <input id="driverNameInput" type="text" placeholder="مثال: أحمد" />
-      <label for="driverCodeInput">رمز الدخول (PIN)</label>
-      <input id="driverCodeInput" type="password" inputmode="numeric" placeholder="مثال: 1234" />
-      <button id="loginBtn" class="btn-primary" style="width:100%; margin-top:14px; padding:12px;" type="button" onclick="loginDriver()">دخول إلى طلباتي</button>
-      <div id="loginErr" style="color:#9c2b2b; font-size:12px; font-weight:bold; margin-top:10px;"></div>
-    </section>
+  <svg style="display:none" aria-hidden="true">
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5V5.5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5L20 15M20 20v-5h-5"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8M10 12h10M17 8.5l3.5 3.5-3.5 3.5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6 3.5h3l1.7 4.3-2.2 1.7a12 12 0 0 0 6 6l1.7-2.2 4.3 1.7v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4 5.7 2 2 0 0 1 6 3.5z"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v11H3zM14 10h4l3 3.5V17h-7"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="17" cy="17.5" r="2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></symbol>
+  </svg>
 
-    <div id="portalScreen" style="display:none;">
-      <header class="hero">
-        <div class="brand">
-          <div class="logo-wrap"><img src="logo.png" alt="الرواق العنابي" onerror="this.style.display='none'" /></div>
-          <div>
-            <h1>المندوب: <span id="activeDriverName"></span></h1>
-            <div style="font-size:13px; color:var(--muted); margin-top:4px;">
-              فرع الصفا • <span id="connStatus">جاري الاتصال...</span>
-            </div>
-          </div>
-        </div>
-        <div class="controls">
-          <button id="availToggleBtn" class="btn-success" type="button" onclick="toggleAvailability()">🟢 متوفر</button>
-          <button id="soundToggleBtn" class="btn-gold" type="button" onclick="toggleSound()">🔊 الصوت مفعّل</button>
-          <button class="btn-secondary" type="button" onclick="playLoudAlert(true)">🔔 اختبار الرنين</button>
-          <button class="btn-primary" type="button" onclick="syncOrders(true)">↻ تحديث</button>
-          <button class="btn-danger" type="button" onclick="logoutDriver()">خروج</button>
-        </div>
-      </header>
+  <section id="loginScreen">
+    <form class="login" onsubmit="event.preventDefault(); loginDriver()"><div class="login-card">
+      <img class="logo" src="logo.png" alt="الرواق العنابي" />
+      <h2>بوابة المندوب</h2><p>الرواق العنابي، فرع الصفا</p>
+      <label for="driverNameInput">اسمك</label>
+      <input id="driverNameInput" type="text" autocomplete="username" placeholder="مثل ما هو مسجل عند الإدارة" />
+      <label for="driverCodeInput">رمز الدخول</label>
+      <input id="driverCodeInput" type="password" inputmode="numeric" autocomplete="current-password" />
+      <button id="loginBtn" class="btn primary wide" type="submit">دخول</button>
+      <div id="loginErr" role="alert"></div>
+    </div></form>
+  </section>
 
-      <div id="newOrderBanner" class="alert-banner">
-        <div>
-          <strong style="font-size:15px;">📞 طلب توصيل جديد مسند إليك — يجب قبول الطلب لإيقاف الرنين!</strong>
-          <div id="newOrderBannerText" style="font-size:12px; opacity:0.95; margin-top:2px;"></div>
-        </div>
-        <button class="btn-gold" type="button" onclick="stopAlertLoop()">كتم مؤقت</button>
-      </div>
+  <div id="portalScreen" style="display:none;">
+    <header class="top"><div class="wrap top-row">
+      <img class="logo" src="logo.png" alt="الرواق العنابي" />
+      <div class="who"><h1 id="activeDriverName"></h1><div id="connStatus" class="conn" role="status">جاري الاتصال...</div></div>
+      <button id="soundToggleBtn" class="ico" type="button" onclick="toggleSound()"></button>
+      <details class="menu"><summary class="ico" aria-label="المزيد"><svg><use href="#i-dots"/></svg></summary>
+        <div class="menu-pop" onclick="this.parentNode.open=false">
+          <button type="button" onclick="testRing()"><svg><use href="#i-bell"/></svg>تجربة الرنين</button>
+          <button type="button" onclick="syncOrders(true)"><svg><use href="#i-sync"/></svg>تحديث الطلبات</button>
+          <button class="out" type="button" onclick="logoutDriver()"><svg><use href="#i-out"/></svg>تسجيل الخروج</button>
+        </div></details>
+    </div></header>
 
-      <section class="stats">
-        <div class="stat"><small>طلباتك النشطة</small><strong id="statActive">0</strong></div>
-        <div class="stat"><small>مُسلّم اليوم</small><strong id="statDoneToday">0</strong></div>
-        <div class="stat"><small>إجمالي اليوم</small><strong id="statTotalToday">0 ر.س</strong></div>
-        <div class="stat"><small>كاش معك (اليوم)</small><strong id="statPaymentSplit">0 ر.س</strong></div>
+    <main class="wrap panel">
+      <button id="availToggleBtn" class="avail" type="button" role="switch" aria-checked="true" onclick="toggleAvailability()"><span><strong id="availText"></strong><small id="availHint"></small></span><span class="knob"></span></button>
+      <button id="audioNotice" class="notice" type="button" hidden><svg><use href="#i-bell"/></svg><span></span></button>
+      <section class="stats" aria-label="ملخص اليوم">
+        <div><span class="num" id="statDoneToday">0</span><small>سلّمت اليوم</small></div>
+        <div><span class="num" id="statTotalToday">0 ر.س</span><small>إجمالي اليوم</small></div>
+        <div><span class="num" id="statPaymentSplit">0 ر.س</span><small>كاش معك</small></div>
       </section>
+      <h2 id="listTitle">الطلبات الحالية</h2>
+      <div id="ordersList"></div>
+    </main>
 
-      <div class="tabs">
-        <button id="tabActive" class="tab active" type="button" onclick="switchTab('active')">الطلبات الحالية (<span id="tabActiveCount">0</span>)</button>
-        <button id="tabHistory" class="tab" type="button" onclick="switchTab('history')">سجل طلبات اليوم (<span id="tabHistoryCount">0</span>)</button>
+    <nav class="tabs"><div class="wrap">
+      <button id="tabActive" class="tab active" type="button" onclick="switchTab('active')"><svg><use href="#i-truck"/></svg><span>الحالية (<span id="tabActiveCount">0</span>)</span></button>
+      <button id="tabHistory" class="tab" type="button" onclick="switchTab('history')"><svg><use href="#i-list"/></svg><span>سلّمتها اليوم (<span id="tabHistoryCount">0</span>)</span></button>
+    </div></nav>
+
+    <div id="incoming" role="alertdialog" aria-labelledby="inTitle">
+      <div class="mid"><div class="bell"><svg><use href="#i-bell"/></svg></div>
+        <h2 id="inTitle">طلب توصيل جديد</h2><div class="no num" id="inNo"></div>
+        <div class="in-box"><div><small>العميل</small><strong id="inName"></strong></div><div><small>الموقع</small><strong id="inPlace"></strong></div><div><small>الدفع</small><strong id="inPay"></strong></div></div>
       </div>
-
-      <main id="ordersList"></main>
+      <div class="in-act"><button id="inAccept" class="btn accept" type="button" data-act="ACCEPT">قبول الطلب</button>
+        <button class="btn quiet" type="button" onclick="stopAlertLoop()"><svg><use href="#i-mute"/></svg>كتم دقيقة</button></div>
     </div>
   </div>
-
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status"></div>
 
   <script>
     const FIREBASE_DB_URL = 'https://alrewaq-alennaby-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -172,12 +193,12 @@
     let soundEnabled = localStorage.getItem(SOUND_KEY) !== 'false';
     let driverAvailable = session ? (session.available !== false) : true;
     let acceptedIds = new Set(readJson(ACCEPTED_KEY, []));
-    let audioCtx = null;
     let ringTimer = null;
     let pollTimer = null;
     let updatingOrderId = null;
     let mutedIds = new Set();   // الكتم المؤقت لطلبات محددة، وأي طلب بعدها يرن
     let writeSeq = 0, writing = 0;
+    let stream = null, streamOk = false, streamRetry = null, lastSync = 0;
     let syncInFlight = false;
     let lastAvailabilityCheck = 0;
 
@@ -197,16 +218,79 @@
     function norm(s) { return String(s || '').trim().toLowerCase(); }
     function orderLabelId(o) { return (o && (o.displayId || o.id)) || ''; }
 
-    function unlockAudioOnGesture() {
+    // الرنين ملف صوت عادي وليس Web Audio: الآيفون يكتم Web Audio إذا كان الجوال على الصامت
+    function makeWav(seconds, sampleAt) {
+      const rate = 22050, n = Math.round(rate * seconds), v = new DataView(new ArrayBuffer(44 + n * 2));
+      const txt = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+      txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, 'data'); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, sampleAt(i / rate))) * 32767, true);
+      return URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }));
+    }
+    // ثلاث نغمات صاعدة سريعة ثم نغمتان متناوبتان، بترددات تطلع واضحة من سماعة الجوال وسط الشارع
+    const RING_NOTES = [[0, .13, 1175], [.15, .13, 1568], [.30, .24, 2093], [.62, .13, 1175], [.77, .13, 1568], [.92, .24, 2093], [1.24, .16, 2349], [1.40, .16, 1760], [1.56, .16, 2349], [1.72, .16, 1760], [1.88, .16, 2349], [2.04, .16, 1760]];
+    function ringSample(t) {
+      const note = RING_NOTES.find(([at, len]) => t >= at && t < at + len);
+      if (!note) return 0;
+      const x = t - note[0], w = 2 * Math.PI * note[2] * x, edge = Math.min(1, x / .004, (note[1] - x) / .012);
+      return Math.tanh(3.2 * (Math.sin(w) + .45 * Math.sin(2 * w) + .25 * Math.sin(w / 2))) * .98 * Math.max(0, edge);
+    }
+    const player = new Audio();
+    player.loop = true; player.preload = 'auto'; player.setAttribute('playsinline', '');
+    let ringUrl = null, idleUrl = null, audioReady = false, audioMode = '';
+    // صوت غير مسموع يبقى شغالاً حتى لا يوقف الجوال الصفحة إذا فتح المندوب الخريطة
+    function setAudio(mode) {
+      if (!ringUrl) { ringUrl = makeWav(2.35, ringSample); idleUrl = makeWav(2, t => .002 * Math.sin(2 * Math.PI * 30 * t)); }
+      if (audioMode !== mode) { audioMode = mode; player.src = mode === 'ring' ? ringUrl : idleUrl; }
+      if (!player.paused) return Promise.resolve();
+      return player.play().then(() => { audioReady = true; updateAudioNotice(); }, e => { if (e.name === 'NotAllowedError') { audioReady = false; updateAudioNotice(); } });
+    }
+    function setIdleAudio() {
+      if (session && soundEnabled) { if (audioReady) setAudio('idle'); }
+      else { player.pause(); audioMode = ''; }
+    }
+    function updateAudioNotice() {
+      const el = document.getElementById('audioNotice');
+      el.hidden = soundEnabled && audioReady;
+      el.lastElementChild.textContent = soundEnabled ? 'اضغط هنا عشان يشتغل رنين الطلبات' : 'الرنين مقفل، اضغط هنا لتشغيله';
+    }
+    // المتصفح يمنع أي صوت قبل أول لمسة
+    function unlockAudio() {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+      if (soundEnabled && session && (!audioReady || player.paused)) setAudio(ringTimer ? 'ring' : 'idle');
+    }
+    ['touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, unlockAudio, { passive: true }));
+
+    let wakeLock = null;
+    // الشاشة ما تنطفي والمندوب متاح
+    async function setWakeLock() {
+      const want = Boolean(session) && driverAvailable && document.visibilityState === 'visible';
       try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        if (!audioCtx) audioCtx = new Ctx();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (want && !wakeLock && navigator.wakeLock) {
+          const l = await navigator.wakeLock.request('screen');
+          wakeLock = l; l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; });
+        } else if (!want && wakeLock) { const l = wakeLock; wakeLock = null; await l.release(); }
       } catch (e) {}
     }
-    document.addEventListener('pointerdown', unlockAudioOnGesture, { passive: true });
-    document.addEventListener('keydown', unlockAudioOnGesture, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      setWakeLock();
+      if (document.visibilityState === 'visible' && session) { if (soundEnabled && audioReady && player.paused) setAudio(ringTimer ? 'ring' : 'idle'); syncOrders(false); if (!streamOk) openStream(); }
+    });
+
+    // بث مباشر من Firebase: أي طلب يُسند يصل خلال لحظة بدل انتظار التحديث الدوري
+    function closeStream() { clearTimeout(streamRetry); if (stream) stream.close(); stream = null; streamOk = false; }
+    async function openStream() {
+      closeStream();
+      const who = session; let token;
+      try { token = await getToken(); } catch (e) { return retryStream(); }
+      if (!session || session !== who || stream) return;
+      const es = stream = new EventSource(`${FIREBASE_DB_URL}/orders.json?${mineBy('driverUid')}&auth=${encodeURIComponent(token)}`);
+      const changed = () => { if (stream === es) { streamOk = true; syncOrders(false); } };
+      es.addEventListener('put', changed); es.addEventListener('patch', changed);
+      ['auth_revoked', 'cancel'].forEach(t => es.addEventListener(t, () => { if (stream === es) retryStream(); }));
+      es.onerror = () => { if (stream === es) retryStream(); };
+    }
+    function retryStream() { closeStream(); if (session) streamRetry = setTimeout(openStream, 15000); }
 
     // حساب دخول المندوب يُشتق من اسمه ورمزه. يجب أن تتطابق هذه الدوال بين الأدمن وبوابة المندوب
     const latinDigits = s => String(s ?? '').replace(/[٠-٩]/g, c => c.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, c => c.charCodeAt(0) - 0x6F0);
@@ -260,7 +344,7 @@
     }
     const mineBy = field => `orderBy=${encodeURIComponent(JSON.stringify(field))}&equalTo=${encodeURIComponent(JSON.stringify(session.uid))}`;
     // نسخة الطلبات التي بدأ جلبها قبل كتابة جديدة تُهمل حتى لا ترجع الحالة القديمة
-    async function withWrite(fn) { writing++; writeSeq++; try { return await fn(); } finally { writing--; writeSeq++; } }
+    async function withWrite(fn) { writing++; writeSeq++; try { return await fn(); } finally { writing--; writeSeq++; lastSync = 0; } }
     function normStatus(st) {
       const s = String(st || '').trim().toUpperCase();
       if (['DONE', 'DELIVERED', 'COMPLETED', 'COMPLETE'].includes(s)) return 'DONE';
@@ -272,7 +356,7 @@
     }
 
     async function loginDriver() {
-      unlockAudioOnGesture();
+      unlockAudio();
       const nameInput = document.getElementById('driverNameInput').value.trim();
       const codeInput = document.getElementById('driverCodeInput').value.trim();
       const errEl = document.getElementById('loginErr');
@@ -311,14 +395,15 @@
       } finally { btn.disabled = false; }
     }
     function logoutDriver(reason) {
-      stopRingTimerOnly(); mutedIds.clear(); orders = [];
-      document.getElementById('newOrderBanner').style.display = 'none';
+      closeStream(); stopRingTimerOnly(); mutedIds.clear(); orders = [];
+      hideIncoming();
       document.getElementById('ordersList').innerHTML = ''; document.getElementById('ordersList')._html = '';
       document.getElementById('driverCodeInput').value = '';
       document.getElementById('loginErr').textContent = typeof reason === 'string' ? reason : '';
       clearInterval(pollTimer);
       pollTimer = null;
       session = null; idToken = null;
+      setIdleAudio(); setWakeLock();
       localStorage.removeItem(SESSION_KEY);
       document.getElementById('portalScreen').style.display = 'none';
       document.getElementById('loginScreen').style.display = 'block';
@@ -326,9 +411,11 @@
 
     function updateAvailBtn() {
       const btn = document.getElementById('availToggleBtn');
-      if (!btn) return;
-      btn.textContent = driverAvailable ? '🟢 متوفر' : '🔴 غير متوفر';
-      btn.className = driverAvailable ? 'btn-success' : 'btn-danger';
+      btn.setAttribute('aria-checked', String(driverAvailable));
+      document.getElementById('availText').textContent = driverAvailable ? 'متاح للطلبات' : 'غير متاح';
+      document.getElementById('availHint').textContent = driverAvailable ? 'الإدارة تقدر تسند لك طلبات' : 'فعّلها عشان توصلك طلبات جديدة';
+      btn.classList.toggle('off', !driverAvailable);
+      setWakeLock();
     }
 
     async function loadDriverAvailability() {
@@ -358,16 +445,17 @@
         driverAvailable = session.available = next;
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
         lastAvailabilityCheck = Date.now();
-        showToast(next ? 'تم تعيين حالتك: متوفر' : 'تم تعيين حالتك: غير متوفر');
+        showToast(next ? 'أنت الآن متاح للطلبات' : 'أنت الآن غير متاح');
       } catch (e) {
-        showToast('تعذر تحديث حالتك في السحابة.');
+        showToast('تعذر تحديث حالتك، تأكد من الاتصال');
       } finally { btn.disabled = false; updateAvailBtn(); }
     }
     async function pollPortalSafe() {
       if (syncInFlight || !session) return;
       syncInFlight = true;
       try {
-        await syncOrders(false);
+        // البث المباشر يوصل التغييرات فوراً، والجلب الدوري احتياط له
+        if (!streamOk || Date.now() - lastSync > 60000) await syncOrders(false);
         if (Date.now() - lastAvailabilityCheck > 60000) {
           await loadDriverAvailability();
         }
@@ -384,86 +472,57 @@
       updateSoundBtn();
       syncOrders(false).then(loadDriverAvailability);
       clearInterval(pollTimer);
-      pollTimer = setInterval(pollPortalSafe, 10000);
+      pollTimer = setInterval(pollPortalSafe, 8000);
+      openStream();
     }
 
     function toggleSound() {
-      unlockAudioOnGesture();
       soundEnabled = !soundEnabled;
       mutedIds.clear();
       localStorage.setItem(SOUND_KEY, String(soundEnabled));
       updateSoundBtn();
-      if (soundEnabled) syncRingState(); else stopRingTimerOnly();
+      if (soundEnabled) { setAudio('idle'); syncRingState(); } else { stopRingTimerOnly(); setIdleAudio(); syncRingState(); }
+      showToast(soundEnabled ? 'الرنين شغال' : 'الرنين مقفل، انتبه للطلبات الجديدة');
     }
     function updateSoundBtn() {
       const btn = document.getElementById('soundToggleBtn');
-      btn.textContent = soundEnabled ? '🔊 الصوت مفعّل' : '🔇 الصوت مكتوم';
-      btn.className = soundEnabled ? 'btn-gold' : 'btn-secondary';
+      btn.innerHTML = `<svg><use href="#${soundEnabled ? 'i-sound' : 'i-mute'}"/></svg>`;
+      btn.setAttribute('aria-label', soundEnabled ? 'إقفال الرنين' : 'تشغيل الرنين');
+      updateAudioNotice();
     }
+    document.getElementById('audioNotice').addEventListener('click', () => { if (!soundEnabled) toggleSound(); else unlockAudio(); });
 
-    function playCallRingOnce(force) {
-      if (!soundEnabled && !force) return;
-      try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        if (!audioCtx) audioCtx = new Ctx();
-        if (audioCtx.state === 'suspended') {
-          audioCtx.resume().catch(() => {});
-          if (!force) { showToast('🔔 طلب جديد — اضغط أي مكان لتشغيل الصوت'); return; }
-        }
-        const now = audioCtx.currentTime;
-
-        const bursts = [0, 0.35, 1.05, 1.40];
-        bursts.forEach(offset => {
-          const osc1 = audioCtx.createOscillator();
-          const osc2 = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc1.type = 'triangle';
-          osc2.type = 'sine';
-          osc1.frequency.setValueAtTime(680, now + offset);
-          osc2.frequency.setValueAtTime(910, now + offset);
-
-          gain.gain.setValueAtTime(0.0001, now + offset);
-          gain.gain.exponentialRampToValueAtTime(0.95, now + offset + 0.03);
-          gain.gain.setValueAtTime(0.95, now + offset + 0.20);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.26);
-
-          osc1.connect(gain);
-          osc2.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc1.start(now + offset);
-          osc2.start(now + offset);
-          osc1.stop(now + offset + 0.27);
-          osc2.stop(now + offset + 0.27);
-        });
-      } catch (e) {}
-    }
-
+    function vibrate() { try { if (navigator.vibrate) navigator.vibrate([600, 150, 600, 150, 600]); } catch (e) {} }
     function stopRingTimerOnly() {
       clearInterval(ringTimer);
       ringTimer = null;
+      try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+      if (audioMode === 'ring') setIdleAudio();
     }
-
     function startContinuousRing() {
       if (ringTimer) return;
-      playCallRingOnce();
-      try { if (navigator.vibrate) navigator.vibrate([500, 250, 500, 250, 500]); } catch (e) {}
-      ringTimer = setInterval(() => {
-        playCallRingOnce();
-        try { if (navigator.vibrate) navigator.vibrate([500, 250, 500]); } catch (e) {}
-      }, 2600);
+      clearTimeout(testTimer); testTimer = null;
+      const ring = () => { setAudio('ring'); vibrate(); };
+      ringTimer = setInterval(ring, 2400); // يعيد التشغيل إذا أوقفه الجوال، مثلاً بعد مكالمة
+      ring();
+    }
+    let testTimer = null;
+    function testRing() {
+      if (ringTimer) return;
+      setAudio('ring'); vibrate();
+      showToast('إذا كان الصوت منخفض، ارفعه من أزرار الجوال الجانبية الآن');
+      clearTimeout(testTimer);
+      testTimer = setTimeout(() => { testTimer = null; if (!ringTimer) setIdleAudio(); }, 4700);
     }
 
-    function playLoudAlert() {
-      unlockAudioOnGesture();
-      playCallRingOnce(true);
-      try { if (navigator.vibrate) navigator.vibrate([400, 150, 400]); } catch (e) {}
-    }
-
+    function hideIncoming() { document.getElementById('incoming').style.display = 'none'; document.title = PAGE_TITLE; }
+    const PAGE_TITLE = document.title;
     function stopAlertLoop() {
-      orders.filter(needsDriverAcceptance).forEach(o => mutedIds.add(String(o.id)));
+      const ids = orders.filter(needsDriverAcceptance).map(o => String(o.id));
+      ids.forEach(id => mutedIds.add(id));
+      setTimeout(() => { ids.forEach(id => mutedIds.delete(id)); if (session) syncRingState(); }, 60000);
       stopRingTimerOnly();
-      document.getElementById('newOrderBanner').style.display = 'none';
+      hideIncoming();
     }
     function needsDriverAcceptance(o) {
       if (!o || !ACTIVE_STATUSES.includes(o.status)) return false;
@@ -472,18 +531,20 @@
     }
 
     function syncRingState() {
-      const pendingAccept = orders.filter(needsDriverAcceptance).filter(o => !mutedIds.has(String(o.id)));
-      const banner = document.getElementById('newOrderBanner');
-      if (!pendingAccept.length) {
-        stopRingTimerOnly();
-        banner.style.display = 'none';
+      const pending = orders.filter(needsDriverAcceptance).filter(o => !mutedIds.has(String(o.id))).sort((a, b) => orderSortKey(a) - orderSortKey(b));
+      if (!pending.length) {
+        if (ringTimer) stopRingTimerOnly();
+        hideIncoming();
         return;
       }
-      const first = pendingAccept[0];
-      const firstLabel = orderLabelId(first);
-      document.getElementById('newOrderBannerText').textContent =
-        `طلب #${firstLabel} (${pendingAccept.length > 1 ? pendingAccept.length + ' طلبات بانتظار القبول • ' : ''}${placeText(first)} — الإجمالي: ${Number(first.total || 0)} ر.س — ${extractPayment(first)})`;
-      banner.style.display = 'flex';
+      const o = pending[0], set = (id, text) => { document.getElementById(id).textContent = text; }, accept = document.getElementById('inAccept');
+      set('inTitle', pending.length > 1 ? `عندك ${pending.length} طلبات جديدة` : 'طلب توصيل جديد');
+      set('inNo', `رقم ${orderLabelId(o)}`);
+      set('inName', extractCustomerName(o)); set('inPlace', placeText(o)); set('inPay', extractPayment(o));
+      accept.dataset.id = o.id; accept.disabled = Boolean(updatingOrderId);
+      accept.textContent = updatingOrderId ? 'لحظة...' : 'قبول الطلب';
+      document.title = 'طلب جديد!';
+      document.getElementById('incoming').style.display = 'flex';
       if (soundEnabled) startContinuousRing(); else stopRingTimerOnly();
     }
 
@@ -549,18 +610,18 @@
       const p = o && o.payment, txt = String(o && o.customer || '');
       const isObj = p && typeof p === 'object';
       const due = `حصّل ${Number(o && o.total || 0)} ر.س`;
-      if (isObj && p.status === 'CAPTURED') return { label: 'مدفوع إلكترونياً — لا تحصّل شيئاً', isCash: false, paid: true };
-      if (isObj && p.status === 'REFUNDED') return { label: 'مُسترجع — تأكد من الإدارة', isCash: false, paid: false };
+      if (isObj && p.status === 'CAPTURED') return { label: 'مدفوع إلكترونياً، لا تحصّل شي', isCash: false, paid: true };
+      if (isObj && p.status === 'REFUNDED') return { label: 'مبلغه مُسترجع، تأكد من الإدارة', isCash: false, paid: false };
       const m = txt.match(/الدفع:\s*([^|]+)/);
       const raw = String(isObj ? (p.provider === 'tuwaiqpay' ? 'طويق' : p.method || '') : (typeof p === 'string' && p.trim()) || (m && m[1]) || '').trim();
       if (raw.includes('كاش')) return { label: `${due} كاش`, isCash: true, paid: false };
       if (raw.includes('شبكة') || raw.includes('مدى') || raw.includes('بطاقة')) return { label: `${due} شبكة / مدى`, isCash: false, paid: false };
-      if (raw.includes('طويق')) return { label: 'دفع إلكتروني غير مؤكد — تأكد من الإدارة قبل التسليم', isCash: false, paid: false };
-      if (/apple|تحويل/i.test(raw)) return { label: `${due} — Apple Pay / تحويل (تأكد من وصول المبلغ)`, isCash: false, paid: false };
-      return { label: raw ? `${due} — ${raw}` : 'طريقة الدفع غير محددة — تأكد من الإدارة', isCash: false, paid: false };
+      if (raw.includes('طويق')) return { label: 'دفع إلكتروني غير مؤكد، تأكد من الإدارة قبل التسليم', isCash: false, paid: false };
+      if (/apple|تحويل/i.test(raw)) return { label: `${due}، Apple Pay / تحويل (تأكد من وصول المبلغ)`, isCash: false, paid: false };
+      return { label: raw ? `${due}، ${raw}` : 'طريقة الدفع غير محددة، تأكد من الإدارة', isCash: false, paid: false };
     }
     function extractPayment(o) { return paymentInfo(o).label; }
-    function placeText(o) { return Number(o.distanceKm) > 0 ? `المسافة: ${Number(o.distanceKm).toFixed(1)} كم` : `الحي: ${o.district || 'غير محدد'}`; }
+    function placeText(o) { return Number(o.distanceKm) > 0 ? `يبعد ${Number(o.distanceKm).toFixed(1)} كم عن الفرع` : `حي ${o.district || 'غير محدد'}`; }
     function extractCustomerName(o) { return String(o.customer || '').split('(')[0].trim() || 'عميل الرواق'; }
     function isTodayOrder(o) {
       const now = new Date();
@@ -574,7 +635,7 @@
       return ts || (Number.isFinite(numId) ? numId : 0);
     }
     function statusLabel(st) {
-      return ({ NEW: 'بانتظار قبول المطعم', PREPARING: 'قيد التحضير', READY: 'جاهز', OUT: 'مع المندوب', DONE: 'تم تسليم الطلب', REJECTED: 'مرفوض' })[st] || st;
+      return ({ NEW: 'بانتظار قبول المطعم', PREPARING: 'قيد التحضير', READY: 'جاهز', OUT: 'معك الآن', DONE: 'تم تسليم الطلب', REJECTED: 'مرفوض' })[st] || st;
     }
     function switchTab(tab) {
       currentTab = tab;
@@ -614,12 +675,13 @@
         const mine = new Set(orders.map(o => String(o.id)));
         [mutedIds, acceptedIds].forEach(set => [...set].forEach(id => { if (!mine.has(id)) set.delete(id); }));
         saveAcceptedIds();
-        conn.textContent = 'متصل مباشرة'; conn.style.color = '';
+        lastSync = Date.now();
+        conn.textContent = 'متصل'; conn.className = 'conn ok';
         syncRingState(); render();
         if (manual) showToast('تم تحديث طلباتك');
       } catch (e) {
-        conn.textContent = e.denied ? '⚠️ لا توجد صلاحية — تواصل مع الإدارة' : '⚠️ لا يوجد اتصال، الطلبات الجديدة لن تصل';
-        conn.style.color = '#9c2b2b';
+        conn.textContent = e.denied ? 'لا توجد صلاحية، تواصل مع الإدارة' : 'لا يوجد اتصال، الطلبات الجديدة لن تصل';
+        conn.className = 'conn bad';
       }
     }
     function render() {
@@ -628,50 +690,47 @@
       const totalToday = todayDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
       const cashToday = todayDone.filter(o => paymentInfo(o).isCash).reduce((s, o) => s + (Number(o.total) || 0), 0);
 
-      document.getElementById('statActive').textContent = String(activeList.length);
       document.getElementById('statDoneToday').textContent = String(todayDone.length);
       document.getElementById('statTotalToday').textContent = `${totalToday} ر.س`;
       document.getElementById('statPaymentSplit').textContent = `${cashToday} ر.س`;
       document.getElementById('tabActiveCount').textContent = String(activeList.length);
       document.getElementById('tabHistoryCount').textContent = String(todayDone.length);
 
-      const list = currentTab === 'active' ? activeList : todayDone;
-      const box = document.getElementById('ordersList');
-      if (!list.length) {
-        box._html = ''; box.innerHTML = `<div class="empty">${currentTab === 'active' ? 'لا توجد طلبات مسندة إليك حالياً.' : 'لا توجد طلبات مسلّمة لك اليوم.'}</div>`;
-        return;
+      const active = currentTab === 'active';
+      const list = active ? activeList.sort((a, b) => needsDriverAcceptance(b) - needsDriverAcceptance(a) || orderSortKey(a) - orderSortKey(b)) : todayDone;
+      document.getElementById('listTitle').textContent = active ? 'الطلبات الحالية' : 'سلّمتها اليوم';
+      const box = document.getElementById('ordersList'), icon = n => `<svg><use href="#i-${n}"/></svg>`;
+      const html = !list.length
+        ? `<div class="empty">${icon(active ? 'truck' : 'list')}<strong>${active ? 'ما عندك طلبات الحين' : 'ما سلّمت طلبات اليوم'}</strong>${active ? 'خل الصفحة مفتوحة، وأول ما يوصلك طلب بيرن الجوال.' : ''}</div>`
+        : list.map(o => active ? activeCard(o, icon) : historyRow(o)).join('');
+      if (box._html !== html) {
+        const openIds = [...box.querySelectorAll('details[open]')].map(d => d.dataset.id);
+        box._html = html; box.innerHTML = html;
+        box.querySelectorAll('details').forEach(d => { d.open = openIds.includes(d.dataset.id); });
       }
-
-      const html = list.map(o => {
-        const phone = extractPhone(o), mapUrl = extractMapUrl(o), payment = extractPayment(o), name = extractCustomerName(o);
-        const isDone = o.status === 'DONE', pendingAccept = needsDriverAcceptance(o), busy = updatingOrderId === String(o.id);
-        const kitchenBody = o.kitchen || o.itemsSummary || 'بدون تفاصيل أصناف';
-        const labelId = orderLabelId(o);
-        return `
-          <article class="card ${pendingAccept ? 'new-alert' : ''}">
-            <div class="card-top">
-              <div><strong>طلب توصيل #${escapeHtml(labelId)}</strong><span style="color:var(--muted); font-size:12px; margin-right:8px;">${escapeHtml(o.createdAt || '')}</span></div>
-              <span class="badge ${isDone ? 'b-ok' : (pendingAccept ? 'b-warn' : 'b-info')}">${pendingAccept ? 'بانتظار قبولك' : escapeHtml(statusLabel(o.status))}</span>
-            </div>
-            <div class="info-grid">
-              <div class="info-box"><strong>العميل:</strong> ${escapeHtml(name)}</div>
-              <div class="info-box"><strong>الجوال:</strong> ${phone ? `<a href="tel:${escapeHtml(phone)}" style="color:var(--maroon); font-weight:bold;">${escapeHtml(phone)}</a>` : 'غير متوفر'}</div>
-              <div class="info-box"><strong>الحساب / الدفع:</strong> <span style="color:var(--maroon); font-weight:bold;">${Number(o.total || 0)} ر.س</span> — ${escapeHtml(payment)}</div>
-              <div class="info-box"><strong>الموقع:</strong> ${escapeHtml(placeText(o))} ${o.houseDetails ? '• ' + escapeHtml(o.houseDetails) : ''}</div>
-            </div>
-            <div class="items-box">${escapeHtml(kitchenBody)}</div>
-            <div class="actions">
-              ${pendingAccept ? `<button class="btn btn-primary" type="button" ${busy ? 'disabled' : ''} data-act="ACCEPT" data-id="${escapeHtml(o.id)}">✅ قبول الطلب وإيقاف الرنين</button>` : ''}
-              ${mapUrl ? `<a class="btn btn-primary" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">🗺️ فتح الموقع في قوقل ماب</a>` : ''}
-              ${phone ? `<a class="btn btn-secondary" href="tel:${escapeHtml(phone)}">📞 اتصال بالعميل</a>` : ''}
-              ${!pendingAccept && ['PREPARING', 'READY'].includes(o.status) ? `<button class="btn btn-gold" type="button" ${busy ? 'disabled' : ''} data-act="OUT" data-id="${escapeHtml(o.id)}">🛵 خرجت بالطلب</button>` : ''}
-              ${!pendingAccept && o.status === 'OUT' ? `<button class="btn btn-success" type="button" ${busy ? 'disabled' : ''} data-act="DONE" data-id="${escapeHtml(o.id)}">✅ تم تسليم الطلب</button>` : ''}
-            </div>
-          </article>`;
-      }).join('');
-      if (box._html !== html) { box._html = html; box.innerHTML = html; }
     }
-    document.getElementById('ordersList').addEventListener('click', e => {
+    function historyRow(o) {
+      return `<article class="card hist"><div><strong>#${escapeHtml(orderLabelId(o))}، ${escapeHtml(extractCustomerName(o))}</strong><small>${escapeHtml(o.createdAt || '')} ${paymentInfo(o).isCash ? 'كاش' : ''}</small></div><span class="num">${Number(o.total || 0)} ر.س</span></article>`;
+    }
+    function activeCard(o, icon) {
+      const phone = extractPhone(o), mapUrl = extractMapUrl(o), pay = paymentInfo(o), id = escapeHtml(o.id);
+      const pending = needsDriverAcceptance(o), busy = updatingOrderId === String(o.id) ? 'disabled' : '';
+      const chip = pending ? 'wait' : o.status === 'READY' ? 'ready' : o.status === 'OUT' ? 'ok' : '';
+      const act = pending ? ['ACCEPT', 'primary', 'check', 'قبول الطلب'] : ['PREPARING', 'READY'].includes(o.status) ? ['OUT', 'go', 'truck', 'خرجت بالطلب'] : o.status === 'OUT' ? ['DONE', 'done', 'check', 'تم تسليم الطلب'] : null;
+      return `
+          <article class="card ${pending ? 'ring' : ''}">
+            <div class="card-top"><h3>#${escapeHtml(orderLabelId(o))}</h3><span class="chip ${chip}">${pending ? 'بانتظار قبولك' : escapeHtml(statusLabel(o.status))}</span><time>${escapeHtml(o.createdAt || '')}</time></div>
+            <div class="cust"><strong>${escapeHtml(extractCustomerName(o))}</strong><span>${escapeHtml(placeText(o))}</span>${o.houseDetails ? `<span>${escapeHtml(o.houseDetails)}</span>` : ''}</div>
+            <div class="pay ${pay.paid ? 'paid' : ''}"><span>${escapeHtml(pay.label)}</span>${pay.label.startsWith('حصّل') ? '' : `<small>الإجمالي ${Number(o.total || 0)} ر.س</small>`}</div>
+            <div class="two">
+              ${mapUrl ? `<a class="btn" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">${icon('pin')}الموقع</a>` : ''}
+              ${phone ? `<a class="btn" href="tel:${escapeHtml(phone)}">${icon('phone')}اتصال</a>` : ''}
+            </div>
+            <details class="items" data-id="${id}"><summary>محتويات الطلب</summary><pre>${escapeHtml(o.kitchen || o.itemsSummary || 'بدون تفاصيل أصناف')}</pre></details>
+            ${act ? `<button class="btn ${act[1]} wide" type="button" ${busy} data-act="${act[0]}" data-id="${id}">${icon(act[2])}${act[3]}</button>` : ''}
+          </article>`;
+    }
+    document.getElementById('portalScreen').addEventListener('click', e => {
       const btn = e.target.closest('button[data-act]'); if (!btn) return;
       if (btn.dataset.act === 'ACCEPT') acceptAssignedOrder(btn.dataset.id);
       else updateOrderStatus(btn.dataset.id, btn.dataset.act);
