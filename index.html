@@ -278,7 +278,8 @@
     });
 
     // بث مباشر من Firebase: أي طلب يُسند يصل خلال لحظة بدل انتظار التحديث الدوري
-    function closeStream() { clearTimeout(streamRetry); if (stream) stream.close(); stream = null; streamOk = false; }
+    let meStream = null; // حالة حساب المندوب نفسه: الإتاحة والإقفال وتغيير الرمز من الإدارة
+    function closeStream() { clearTimeout(streamRetry); if (stream) stream.close(); if (meStream) meStream.close(); stream = meStream = null; streamOk = false; }
     async function openStream() {
       closeStream();
       const who = session; let token;
@@ -289,6 +290,10 @@
       es.addEventListener('put', changed); es.addEventListener('patch', changed);
       ['auth_revoked', 'cancel'].forEach(t => es.addEventListener(t, () => { if (stream === es) retryStream(); }));
       es.onerror = () => { if (stream === es) retryStream(); };
+      const me = meStream = new EventSource(`${FIREBASE_DB_URL}/drivers/${encodeURIComponent(session.id)}.json?auth=${encodeURIComponent(token)}`);
+      const mine = () => { if (meStream === me) loadDriverAvailability(); };
+      me.addEventListener('put', mine); me.addEventListener('patch', mine);
+      ['auth_revoked', 'cancel'].forEach(t => me.addEventListener(t, () => { me.close(); mine(); }));
     }
     function retryStream() { closeStream(); if (session) streamRetry = setTimeout(openStream, 15000); }
 
