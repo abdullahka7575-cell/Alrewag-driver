@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#780f16" />
-  <link rel="icon" href="logo.png" />
+  <link rel="icon" href="logo.png" /><link rel="apple-touch-icon" href="logo.png" /><link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <title>الرواق العنابي — بوابة المندوب (فرع الصفا)</title>
@@ -153,6 +153,7 @@
     <main class="wrap panel">
       <button id="availToggleBtn" class="avail" type="button" role="switch" aria-checked="true" onclick="toggleAvailability()"><span><strong id="availText"></strong><small id="availHint"></small></span><span class="knob"></span></button>
       <button id="audioNotice" class="notice" type="button" hidden><svg><use href="#i-bell"/></svg><span></span></button>
+      <button id="pushNotice" class="notice" type="button" hidden><svg><use href="#i-bell"/></svg><span></span></button>
       <section class="stats" aria-label="ملخص اليوم">
         <div><span class="num" id="statDoneToday">0</span><small>سلّمت اليوم</small></div>
         <div><span class="num" id="statTotalToday">0 ر.س</span><small>إجمالي اليوم</small></div>
@@ -400,6 +401,7 @@
       } finally { btn.disabled = false; }
     }
     function logoutDriver(reason) {
+      if (window.pushOff) window.pushOff();
       closeStream(); stopRingTimerOnly(); mutedIds.clear(); orders = [];
       hideIncoming();
       document.getElementById('ordersList').innerHTML = ''; document.getElementById('ordersList')._html = '';
@@ -479,6 +481,7 @@
       clearInterval(pollTimer);
       pollTimer = setInterval(pollPortalSafe, 8000);
       openStream();
+      if (window.pushRefresh) window.pushRefresh();
     }
 
     function toggleSound() {
@@ -742,6 +745,23 @@
     });
 
     if (session && session.id && session.uid && session.refreshToken) startPortal(); else session = null;
+  </script>
+  <!-- إشعار الطلب المسند حتى لو البوابة مقفولة -->
+  <script src="push.js"></script>
+  <script>
+  (function () {
+    if (typeof initPush !== 'function') return;
+    const btn = document.getElementById('pushNotice'); let state = 'none', busy = false;
+    const TXT = { ask: 'فعّل الإشعارات عشان يوصلك الطلب والبوابة مقفولة', install: 'عشان توصلك الطلبات والبوابة مقفولة: افتحها في Safari، اضغط زر المشاركة، واختر «إضافة إلى الشاشة الرئيسية»، وافتحها من الأيقونة', blocked: 'الإشعارات مقفلة. اسمح لها من إعدادات الجوال' };
+    const p = initPush({
+      role: 'driver', db: FIREBASE_DB_URL, user: () => session ? session.uid : '', token: () => getToken(),
+      paint: s => { state = s; btn.hidden = !TXT[s]; btn.lastElementChild.textContent = TXT[s] || ''; },
+      opened: () => { if (session) syncOrders(false); }
+    });
+    btn.onclick = async () => { if (state !== 'ask' || busy) return; busy = true; btn.lastElementChild.textContent = 'لحظات...'; const ok = await p.enable(); busy = false; if (!ok && state === 'ask') btn.lastElementChild.textContent = 'ما تفعّلت الإشعارات، اضغط وجرب مرة ثانية'; };
+    window.pushRefresh = p.refresh; window.pushOff = p.off;
+    p.refresh();
+  })();
   </script>
 </body>
 </html>
