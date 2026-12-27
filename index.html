@@ -69,6 +69,12 @@
     .stats div { text-align:center; padding:0 4px; } .stats div + div { border-inline-start:1px solid var(--line); }
     .stats .num { display:block; font-size:20px; font-weight:700; color:var(--maroon); }
     .stats small { color:var(--muted); font-size:13.5px; }
+    .days { display:grid; grid-template-columns:56px 1fr 56px; gap:8px; margin-bottom:12px; } .days[hidden], #daySum[hidden] { display:none; }
+    .days .btn { padding:0; background:#fff; } .days .btn:disabled { opacity:.35; } .days .btn svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+    .day-pick { margin:0; color:var(--maroon); position:relative; overflow:hidden; font-size:17px; } .day-pick input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size:16px; }
+    .day-pick:focus-within { outline:3px solid var(--maroon); outline-offset:2px; }
+    #daySum { margin:0 4px 12px; color:var(--muted); font-size:15px; } #daySum b { color:var(--ink); }
+    .hist details { width:100%; } .hist { flex-wrap:wrap; }
     .panel > h2 { font-size:20px; margin:0 4px 12px; }
 
     .card { background:var(--card); border-radius:22px; padding:18px; margin-bottom:14px; }
@@ -160,12 +166,18 @@
         <div><span class="num" id="statPaymentSplit">0 ر.س</span><small>كاش معك</small></div>
       </section>
       <h2 id="listTitle">الطلبات الحالية</h2>
+      <div id="dayBar" class="days" hidden>
+        <button id="dayPrev" class="btn" type="button" aria-label="اليوم اللي قبله" onclick="moveDay(-1)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <label class="btn day-pick"><span id="dayLabel"></span><input id="dayInput" type="date" aria-label="اختر اليوم" onclick="try { this.showPicker(); } catch (e) {}" onchange="setDay(this.value)" /></label>
+        <button id="dayNext" class="btn" type="button" aria-label="اليوم اللي بعده" onclick="moveDay(1)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      </div>
+      <p id="daySum" hidden></p>
       <div id="ordersList"></div>
     </main>
 
     <nav class="tabs"><div class="wrap">
       <button id="tabActive" class="tab active" type="button" onclick="switchTab('active')"><svg><use href="#i-truck"/></svg><span>الحالية (<span id="tabActiveCount">0</span>)</span></button>
-      <button id="tabHistory" class="tab" type="button" onclick="switchTab('history')"><svg><use href="#i-list"/></svg><span>سلّمتها اليوم (<span id="tabHistoryCount">0</span>)</span></button>
+      <button id="tabHistory" class="tab" type="button" onclick="switchTab('history')"><svg><use href="#i-list"/></svg><span>سجل طلباتي</span></button>
     </div></nav>
 
     <div id="incoming" role="alertdialog" aria-labelledby="inTitle">
@@ -402,7 +414,7 @@
     }
     function logoutDriver(reason) {
       if (window.pushOff) window.pushOff();
-      closeStream(); stopRingTimerOnly(); mutedIds.clear(); orders = [];
+      closeStream(); stopRingTimerOnly(); mutedIds.clear(); orders = []; histCache = {}; histDay = histBusy = '';
       hideIncoming();
       document.getElementById('ordersList').innerHTML = ''; document.getElementById('ordersList')._html = '';
       document.getElementById('driverCodeInput').value = '';
@@ -632,10 +644,53 @@
     function placeText(o) { return Number(o.distanceKm) > 0 ? `يبعد ${Number(o.distanceKm).toFixed(1)} كم عن الفرع` : `حي ${o.district || 'غير محدد'}`; }
     function extractCustomerName(o) { return String(o.customer || '').split('(')[0].trim() || 'عميل الرواق'; }
     function isTodayOrder(o) {
-      const now = new Date();
-      if (o.ts) return new Date(Number(o.ts)).toDateString() === now.toDateString();
-      const d = o.createdDate || o.date;
-      return Boolean(d) && String(d).slice(0, 10) === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      return Number(o.ts) ? workDay(o.ts) === workDay(Date.now()) : String(o.createdDate || o.date || '').slice(0, 10) === workDay(Date.now());
+    }
+    // اليوم بتوقيت السعودية، نفس حسابات الإدارة
+    function workDay(ts) { return new Date(Number(ts) + 3 * 3600000).toISOString().slice(0, 10); }
+
+    // ---------- سجل الطلبات المسلّمة حسب اليوم ----------
+    const HISTORY_API = 'https://asia-southeast1-alrewaq-alennaby.cloudfunctions.net/push';
+    let histDay = '', histCache = {}, histBusy = '';
+    const shiftDay = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    const dayText = (day, opt) => new Date(day + 'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: 'UTC', ...opt });
+    function setDay(day) {
+      const today = workDay(Date.now());
+      histDay = !/^\d{4}-\d\d-\d\d$/.test(day || '') || day >= today ? '' : day; // الفاضي يعني اليوم
+      render(); loadDay();
+    }
+    function moveDay(n) { setDay(shiftDay(histDay || workDay(Date.now()), n)); }
+    async function loadDay() {
+      const day = histDay || workDay(Date.now()), who = session && session.uid, had = histCache[day];
+      if (!who || histBusy === day || (had && !had.failed && Date.now() - had.at < 60000)) return;
+      histBusy = day; if (had && had.failed) delete histCache[day]; render();
+      let got = null;
+      try {
+        const r = await fetch(HISTORY_API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await getToken() }, body: JSON.stringify({ action: 'history', day }), signal: AbortSignal.timeout(20000) });
+        if (r.ok) got = (await r.json()).orders;
+      } catch (e) {}
+      if (histBusy === day) histBusy = '';
+      if (!session || session.uid !== who) return;
+      histCache[day] = Array.isArray(got) ? { list: got, at: Date.now() } : had && had.list ? had : { failed: true, list: [], at: 0 };
+      render();
+    }
+    // طلبات اليوم تطلع فوراً من الموجود عندنا، ونكمل عليها اللي أرشفته الإدارة
+    function historyList(todayDone) {
+      if (histDay) return (histCache[histDay] || { list: [] }).list;
+      return withArchived(todayDone);
+    }
+    function withArchived(todayDone) {
+      const list = (histCache[workDay(Date.now())] || { list: [] }).list;
+      const ids = new Set(todayDone.map(o => String(o.id)));
+      return [...todayDone, ...list.filter(o => !ids.has(String(o.id)))].sort((a, b) => orderSortKey(b) - orderSortKey(a));
+    }
+    function renderDayBar(list) {
+      const today = workDay(Date.now()), day = histDay || today, name = !histDay ? 'اليوم' : day === shiftDay(today, -1) ? 'أمس' : dayText(day, { weekday: 'long' });
+      document.getElementById('dayLabel').textContent = `${name}، ${dayText(day, { day: 'numeric', month: 'long', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })}`;
+      const input = document.getElementById('dayInput'); input.max = today; if (input.value !== day) input.value = day;
+      document.getElementById('dayNext').disabled = !histDay;
+      const sum = l => l.reduce((s, o) => s + (Number(o.total) || 0), 0), cash = sum(list.filter(o => paymentInfo(o).isCash)), el = document.getElementById('daySum');
+      el.hidden = !list.length; el.innerHTML = `سلّمت <b>${list.length}</b>، الإجمالي <b>${sum(list)} ر.س</b>، منها كاش <b>${cash} ر.س</b>`;
     }
     function orderSortKey(o) {
       const ts = Number(o.ts) || 0;
@@ -649,7 +704,7 @@
       currentTab = tab;
       document.getElementById('tabActive').classList.toggle('active', tab === 'active');
       document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
-      render();
+      if (tab === 'history') setDay(''); else render();
     }
 
     async function updateOrderStatus(orderId, status) {
@@ -694,7 +749,7 @@
     }
     function render() {
       const activeList = orders.filter(o => ACTIVE_STATUSES.includes(o.status));
-      const todayDone = orders.filter(o => o.status === 'DONE' && isTodayOrder(o));
+      const todayDone = withArchived(orders.filter(o => o.status === 'DONE' && isTodayOrder(o)));
       const totalToday = todayDone.reduce((s, o) => s + (Number(o.total) || 0), 0);
       const cashToday = todayDone.filter(o => paymentInfo(o).isCash).reduce((s, o) => s + (Number(o.total) || 0), 0);
 
@@ -702,15 +757,18 @@
       document.getElementById('statTotalToday').textContent = `${totalToday} ر.س`;
       document.getElementById('statPaymentSplit').textContent = `${cashToday} ر.س`;
       document.getElementById('tabActiveCount').textContent = String(activeList.length);
-      document.getElementById('tabHistoryCount').textContent = String(todayDone.length);
 
       const active = currentTab === 'active';
-      const list = active ? activeList.sort((a, b) => needsDriverAcceptance(b) - needsDriverAcceptance(a) || orderSortKey(a) - orderSortKey(b)) : todayDone;
-      document.getElementById('listTitle').textContent = active ? 'الطلبات الحالية' : 'سلّمتها اليوم';
+      const list = active ? activeList.sort((a, b) => needsDriverAcceptance(b) - needsDriverAcceptance(a) || orderSortKey(a) - orderSortKey(b)) : historyList(todayDone);
+      document.getElementById('dayBar').hidden = active; if (active) document.getElementById('daySum').hidden = true; else renderDayBar(list);
+      document.getElementById('listTitle').textContent = active ? 'الطلبات الحالية' : 'سجل الطلبات اللي سلّمتها';
       const box = document.getElementById('ordersList'), icon = n => `<svg><use href="#i-${n}"/></svg>`;
-      const html = !list.length
-        ? `<div class="empty">${icon(active ? 'truck' : 'list')}<strong>${active ? 'ما عندك طلبات الحين' : 'ما سلّمت طلبات اليوم'}</strong>${active ? 'خل الصفحة مفتوحة، وأول ما يوصلك طلب بيرن الجوال.' : ''}</div>`
-        : list.map(o => active ? activeCard(o, icon) : historyRow(o)).join('');
+      const day = histDay || workDay(Date.now()), saved = histCache[day];
+      const wait = !active && !list.length && !saved, failed = !active && saved && saved.failed;
+      const retry = failed ? `<div class="empty">${icon('sync')}<strong>تعذر تحميل السجل</strong>${list.length ? 'ممكن فيه طلبات ناقصة. ' : ''}تأكد من النت وجرب مرة ثانية.<button class="btn primary wide" type="button" style="margin-top:14px;" onclick="loadDay()">أعد المحاولة</button></div>` : '';
+      const html = wait ? '<div class="empty"><strong>لحظات، نجيب السجل...</strong></div>' : failed && !list.length ? retry : !list.length
+        ? `<div class="empty">${icon(active ? 'truck' : 'list')}<strong>${active ? 'ما عندك طلبات الحين' : histDay ? 'ما سلّمت طلبات هذا اليوم' : 'ما سلّمت طلبات اليوم'}</strong>${active ? 'خل الصفحة مفتوحة، وأول ما يوصلك طلب بيرن الجوال.' : ''}</div>`
+        : list.map(o => active ? activeCard(o, icon) : historyRow(o)).join('') + (list.length ? retry : '');
       if (box._html !== html) {
         const openIds = [...box.querySelectorAll('details[open]')].map(d => d.dataset.id);
         box._html = html; box.innerHTML = html;
@@ -718,7 +776,10 @@
       }
     }
     function historyRow(o) {
-      return `<article class="card hist"><div><strong>#${escapeHtml(orderLabelId(o))}، ${escapeHtml(extractCustomerName(o))}</strong><small>${escapeHtml(o.createdAt || '')} ${paymentInfo(o).isCash ? 'كاش' : ''}</small></div><span class="num">${Number(o.total || 0)} ر.س</span></article>`;
+      const pay = paymentInfo(o), name = o.name || (o.customer ? extractCustomerName(o) : 'عميل الرواق'), items = typeof o.items === 'string' ? o.items : o.itemsSummary || o.kitchen || '';
+      const time = Number(o.ts) ? new Date(Number(o.ts)).toLocaleTimeString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh', hour: 'numeric', minute: '2-digit' }) : o.createdAt || '';
+      const how = pay.isCash ? 'كاش' : pay.paid ? 'مدفوع إلكترونياً' : /شبكة/.test(pay.label) ? 'شبكة' : '';
+      return `<article class="card hist"><div><strong>#${escapeHtml(orderLabelId(o))}، ${escapeHtml(name)}</strong><small>${escapeHtml(time)}${how ? '، ' + how : ''}</small></div><span class="num">${Number(o.total || 0)} ر.س</span>${items ? `<details class="items" data-id="${escapeHtml(o.id)}"><summary>محتويات الطلب</summary><pre>${escapeHtml(items)}</pre></details>` : ''}</article>`;
     }
     function activeCard(o, icon) {
       const phone = extractPhone(o), mapUrl = extractMapUrl(o), pay = paymentInfo(o), id = escapeHtml(o.id);
