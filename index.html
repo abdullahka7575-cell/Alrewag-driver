@@ -90,6 +90,9 @@
     .items summary { min-height:46px; display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:var(--maroon); list-style:none; }
     .items summary::-webkit-details-marker { display:none; } .items summary::after { content:""; width:8px; height:8px; border:solid; border-width:0 2px 2px 0; transform:rotate(45deg); margin-top:-4px; } .items[open] summary::after { transform:rotate(225deg); margin-top:4px; }
     .items pre { font:inherit; margin:0 0 12px; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--soft); border-radius:14px; padding:12px 14px; }
+    .rows > div { display:flex; justify-content:space-between; gap:14px; padding:5px 0; } .rows b { white-space:nowrap; font-weight:700; } .rows span { min-width:0; overflow-wrap:anywhere; }
+    .items .rows { background:var(--soft); border-radius:14px; padding:8px 14px; margin-bottom:12px; }
+    .bill { flex:none !important; width:100%; border-top:1px solid var(--line); margin-top:10px; padding-top:8px; font-size:15px; } .bill span { color:var(--muted); } .bill .sum { font-size:17px; } .bill .sum span, .bill .sum b { color:var(--maroon); font-weight:700; }
     .hist { display:flex; align-items:center; gap:12px; padding:15px 18px; } .hist > div { flex:1; min-width:0; } .hist strong { display:block; } .hist small { color:var(--muted); font-size:14px; } .hist .num { font-size:18px; color:var(--maroon); font-weight:700; }
     .empty { background:#fff; border-radius:22px; padding:44px 22px; text-align:center; color:var(--muted); } .empty svg { width:46px; height:46px; color:var(--maroon); } .empty strong { display:block; color:var(--ink); font-size:18px; margin-top:10px; }
 
@@ -689,8 +692,8 @@
       document.getElementById('dayLabel').textContent = `${name}، ${dayText(day, { day: 'numeric', month: 'long', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) })}`;
       const input = document.getElementById('dayInput'); input.max = today; if (input.value !== day) input.value = day;
       document.getElementById('dayNext').disabled = !histDay;
-      const sum = l => l.reduce((s, o) => s + (Number(o.total) || 0), 0), cash = sum(list.filter(o => paymentInfo(o).isCash)), el = document.getElementById('daySum');
-      el.hidden = !list.length; el.innerHTML = `سلّمت <b>${list.length}</b>، الإجمالي <b>${sum(list)} ر.س</b>، منها كاش <b>${cash} ر.س</b>`;
+      const sum = l => l.reduce((s, o) => s + (Number(o.total) || 0), 0), cash = sum(list.filter(o => paymentInfo(o).isCash)), fees = list.reduce((s, o) => s + (Number(o.deliveryFee) || 0), 0), el = document.getElementById('daySum');
+      el.hidden = !list.length; el.innerHTML = `سلّمت <b>${list.length}</b>، الإجمالي <b>${sum(list)} ر.س</b>${fees ? `، منها توصيل <b>${money(fees)}</b>` : ''}، والكاش <b>${cash} ر.س</b>`;
     }
     function orderSortKey(o) {
       const ts = Number(o.ts) || 0;
@@ -775,11 +778,30 @@
         box.querySelectorAll('details').forEach(d => { d.open = openIds.includes(d.dataset.id); });
       }
     }
+    // سعر كل صنف والتوصيل والإجمالي
+    const money = n => `${Math.round((Number(n) || 0) * 100) / 100} ر.س`;
+    function billOf(o) {
+      const total = Number(o.total) || 0, fee = Number(o.deliveryFee) || 0, off = Number(o.discount) || 0, sub = Number(o.subtotal) || Math.max(0, total + off - fee);
+      const text = typeof o.items === 'string' ? o.items : o.itemsSummary || o.kitchen || '', lines = String(text).split('\n').map(l => l.trim()).filter(Boolean);
+      let prices = Object.values(o.linePrices || {}).map(Number);
+      if (!prices.length && lines.length === 1) prices = [sub]; // الطلبات القديمة ما فيها سعر كل صنف، إلا إذا كان صنف واحد
+      // نعرض أسعار الأصناف فقط إذا كان مجموعها يطابق الطلب
+      const ok = prices.length === lines.length && Math.abs(prices.reduce((s, p) => s + p, 0) - sub) < 0.01;
+      return { total, fee, off, sub, lines: lines.map((l, i) => [l.replace(/^[•▪]\s*/, ''), ok ? prices[i] : null]), known: o.deliveryFee !== undefined };
+    }
+    function itemsHtml(o) {
+      const b = billOf(o);
+      return b.lines.length ? `<details class="items" data-id="${escapeHtml(o.id)}"><summary>محتويات الطلب</summary><div class="rows">${b.lines.map(([l, p]) => `<div><span>${escapeHtml(l)}</span>${p === null ? '' : `<b>${money(p)}</b>`}</div>`).join('')}</div></details>` : '';
+    }
+    function billHtml(o) {
+      const b = billOf(o); if (!b.known) return '';
+      return `<div class="rows bill"><div><span>المنتجات</span><b>${money(b.sub)}</b></div><div><span>التوصيل</span><b>${money(b.fee)}</b></div>${b.off > 0 ? `<div><span>الخصم</span><b dir="rtl">ناقص ${money(b.off)}</b></div>` : ''}<div class="sum"><span>الإجمالي</span><b>${money(b.total)}</b></div></div>`;
+    }
     function historyRow(o) {
-      const pay = paymentInfo(o), name = o.name || (o.customer ? extractCustomerName(o) : 'عميل الرواق'), items = typeof o.items === 'string' ? o.items : o.itemsSummary || o.kitchen || '';
+      const pay = paymentInfo(o), name = o.name || (o.customer ? extractCustomerName(o) : 'عميل الرواق');
       const time = Number(o.ts) ? new Date(Number(o.ts)).toLocaleTimeString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh', hour: 'numeric', minute: '2-digit' }) : o.createdAt || '';
       const how = pay.isCash ? 'كاش' : pay.paid ? 'مدفوع إلكترونياً' : /شبكة/.test(pay.label) ? 'شبكة' : '';
-      return `<article class="card hist"><div><strong>#${escapeHtml(orderLabelId(o))}، ${escapeHtml(name)}</strong><small>${escapeHtml(time)}${how ? '، ' + how : ''}</small></div><span class="num">${Number(o.total || 0)} ر.س</span>${items ? `<details class="items" data-id="${escapeHtml(o.id)}"><summary>محتويات الطلب</summary><pre>${escapeHtml(items)}</pre></details>` : ''}</article>`;
+      return `<article class="card hist"><div><strong>#${escapeHtml(orderLabelId(o))}، ${escapeHtml(name)}</strong><small>${escapeHtml(time)}${how ? '، ' + how : ''}</small></div><span class="num">${Number(o.total || 0)} ر.س</span>${billHtml(o)}${itemsHtml(o)}</article>`;
     }
     function activeCard(o, icon) {
       const phone = extractPhone(o), mapUrl = extractMapUrl(o), pay = paymentInfo(o), id = escapeHtml(o.id);
@@ -790,12 +812,13 @@
           <article class="card ${pending ? 'ring' : ''}">
             <div class="card-top"><h3>#${escapeHtml(orderLabelId(o))}</h3><span class="chip ${chip}">${pending ? 'بانتظار قبولك' : escapeHtml(statusLabel(o.status))}</span><time>${escapeHtml(o.createdAt || '')}</time></div>
             <div class="cust"><strong>${escapeHtml(extractCustomerName(o))}</strong><span>${escapeHtml(placeText(o))}</span>${o.houseDetails ? `<span>${escapeHtml(o.houseDetails)}</span>` : ''}</div>
-            <div class="pay ${pay.paid ? 'paid' : ''}"><span>${escapeHtml(pay.label)}</span>${pay.label.startsWith('حصّل') ? '' : `<small>الإجمالي ${Number(o.total || 0)} ر.س</small>`}</div>
+            <div class="pay ${pay.paid ? 'paid' : ''}"><span>${escapeHtml(pay.label)}</span></div>
+            ${billHtml(o)}
             <div class="two">
               ${mapUrl ? `<a class="btn" href="${escapeHtml(mapUrl)}" target="_blank" rel="noopener">${icon('pin')}الموقع</a>` : ''}
               ${phone ? `<a class="btn" href="tel:${escapeHtml(phone)}">${icon('phone')}اتصال</a>` : ''}
             </div>
-            <details class="items" data-id="${id}"><summary>محتويات الطلب</summary><pre>${escapeHtml(o.kitchen || o.itemsSummary || 'بدون تفاصيل أصناف')}</pre></details>
+            ${itemsHtml(o)}
             ${act ? `<button class="btn ${act[1]} wide" type="button" ${busy} data-act="${act[0]}" data-id="${id}">${icon(act[2])}${act[3]}</button>` : ''}
           </article>`;
     }
