@@ -855,13 +855,19 @@
   (function () {
     if (typeof initPush !== 'function') return;
     const btn = document.getElementById('pushNotice'); let state = 'none', busy = false;
-    const TXT = { ask: 'فعّل الإشعارات عشان يوصلك الطلب والبوابة مقفولة', install: 'عشان توصلك الطلبات والبوابة مقفولة: افتحها في Safari، اضغط زر المشاركة، واختر «إضافة إلى الشاشة الرئيسية»، وافتحها من الأيقونة', blocked: 'الإشعارات مقفلة. اسمح لها من إعدادات الجوال' };
+    const TXT = { ask: 'فعّل الإشعارات عشان يوصلك الطلب والبوابة مقفولة', install: 'عشان توصلك الطلبات والبوابة مقفولة: افتحها في Safari، اضغط زر المشاركة، واختر «إضافة إلى الشاشة الرئيسية»، وافتحها من الأيقونة', blocked: 'الإشعارات مقفلة. اسمح لها من إعدادات الجوال', on: 'الإشعارات شغالة، اضغط هنا وجربها' };
     const p = initPush({
       role: 'driver', db: FIREBASE_DB_URL, user: () => session ? session.uid : '', token: () => getToken(),
       paint: s => { state = s; btn.hidden = !TXT[s]; btn.lastElementChild.textContent = TXT[s] || ''; },
       opened: () => { if (session) syncOrders(false); }
     });
-    btn.onclick = async () => { if (state !== 'ask' || busy) return; busy = true; btn.lastElementChild.textContent = 'لحظات...'; const ok = await p.enable(); busy = false; if (!ok && state === 'ask') btn.lastElementChild.textContent = 'ما تفعّلت الإشعارات، اضغط وجرب مرة ثانية'; };
+    btn.onclick = async () => {
+      if (state === 'on' && !busy) {
+        busy = true; btn.lastElementChild.textContent = 'لحظات...'; const ok = await p.test().catch(() => false); busy = false;
+        btn.lastElementChild.textContent = ok ? 'انرسل إشعار تجربة. إذا ما طلع لك: ارفع صوت الإشعارات، وخل بطارية المتصفح «بدون قيود» من إعدادات الجوال' : 'ما انرسل، تأكد من النت واضغط مرة ثانية';
+        return;
+      }
+      if (state !== 'ask' || busy) return; busy = true; btn.lastElementChild.textContent = 'لحظات...'; const ok = await p.enable(); busy = false; if (!ok && state === 'ask') btn.lastElementChild.textContent = 'ما تفعّلت الإشعارات، اضغط وجرب مرة ثانية'; };
     window.pushRefresh = p.refresh; window.pushOff = p.off;
     p.refresh();
   })();
